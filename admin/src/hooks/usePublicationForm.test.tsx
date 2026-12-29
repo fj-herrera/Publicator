@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { createEmptyFormValues } from '../components/publications/publication-form-utils'
+import { createEmptyFormValues } from '../components/publications/form/publication-form-utils'
 import usePublicationForm from './usePublicationForm'
 
 describe('usePublicationForm', () => {

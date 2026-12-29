@@ -23,15 +23,15 @@ import {
 } from '@mui/material'
 import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
-import type { PublicationTextFormat, PublicationTextRecord, PublicationTextValues } from '../../entities/publication-text'
-import { getErrorMessage } from '../../services/api-error'
+import type { PublicationTextFormat, PublicationTextRecord, PublicationTextValues } from '../../../entities/publication-text'
+import { getErrorMessage } from '../../../services/api-error'
 import {
   createPublicationText,
   deletePublicationText,
   updatePublicationText,
-} from '../../services/publication-texts.service'
-import RoleCombobox from '../assets/RoleCombobox'
-import './publication-form.css'
+} from '../../../services/publication-texts.service'
+import RoleCombobox from '../../assets/RoleCombobox'
+import '../publication-form.css'
 import '@uiw/react-md-editor/markdown-editor.css'
 
 const MDEditor = lazy(() => import('@uiw/react-md-editor'))

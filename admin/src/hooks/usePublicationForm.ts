@@ -15,7 +15,7 @@ import {
   sectionValidators,
   slugify,
   syncContextDrafts,
-} from '../components/publications/publication-form-utils'
+} from '../components/publications/form/publication-form-utils'
 
 type AttemptedSections = Record<PublicationFormSectionId, boolean>
 

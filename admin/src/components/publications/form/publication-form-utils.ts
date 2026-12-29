@@ -1,5 +1,5 @@
-import type { Asset } from '../../entities/asset'
-import type { PublicationListData } from '../../entities/publication'
+import type { Asset } from '../../../entities/asset'
+import type { PublicationListData } from '../../../entities/publication'
 import type {
   AssetsValues,
   MainInfoErrors,
@@ -10,10 +10,10 @@ import type {
   PublicationFormSectionId,
   PublicationFormValues,
   SectionErrors,
-} from '../../entities/publication-form'
-import type { SkillGroup } from '../../entities/skill-group'
-import type { PublicationTextRecord } from '../../entities/publication-text'
-import type { PublicationTextValues } from '../../entities/publication-text'
+} from '../../../entities/publication-form'
+import type { SkillGroup } from '../../../entities/skill-group'
+import type { PublicationTextRecord } from '../../../entities/publication-text'
+import type { PublicationTextValues } from '../../../entities/publication-text'
 
 // Same limits as CreateMetaDto in the API.
 const maxTitleLength = 100

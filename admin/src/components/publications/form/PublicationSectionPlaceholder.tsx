@@ -1,6 +1,6 @@
 import { Button } from '@mui/material'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
-import './publication-form.css'
+import '../publication-form.css'
 
 type PublicationSectionPlaceholderProps = {
   label: string

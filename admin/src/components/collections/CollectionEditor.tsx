@@ -1,15 +1,8 @@
 import { useRef, useState } from 'react'
-import { Alert, Autocomplete, Button, Chip, IconButton, TextField, Tooltip } from '@mui/material'
+import { Alert, Autocomplete, Button, TextField } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
-import DeleteIcon from '@mui/icons-material/Delete'
-import FolderIcon from '@mui/icons-material/Folder'
-import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
-import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
-import UndoIcon from '@mui/icons-material/Undo'
 import { apiMessages } from '../../constants/api-messages'
 import type { Asset, PublicationAssetTarget } from '../../entities/asset'
 import type {
@@ -22,16 +15,9 @@ import {
   saveCollectionAssetDrafts,
   updateCollectionRequest,
 } from '../../services/collections.service'
-import {
-  formatFileSize,
-  getAssetName,
-  getPreviewUrl,
-  isPreviewableImage,
-} from '../assets/asset-utils'
 import { invalidate, type ResourceName } from '../../state/resource-invalidation'
 import CollectionTypeField from './CollectionTypeField'
-import RoleCombobox from '../assets/RoleCombobox'
-import DataGrid, { type DataGridColumn } from '../data-display/DataGrid'
+import CollectionAssetList from './CollectionAssetList'
 import CollectionAssetPicker from './CollectionAssetPicker'
 import './collections.css'
 
@@ -48,15 +34,6 @@ type CollectionEditorProps = {
   onSaved: () => void
   onClose: () => void
 }
-
-type DraftRow = {
-  id: number
-  draft: CollectionAssetDraft
-  // Position among the assets that stay in the collection; null for removed ones.
-  position: number | null
-}
-
-const uploadDateFormatter = new Intl.DateTimeFormat('es-ES')
 
 function toDrafts(items: CollectionAsset[]): CollectionAssetDraft[] {
   return items.map((item, index) => ({
@@ -185,7 +162,7 @@ function CollectionEditor({
         return
       }
 
-      setDrafts(drafts.flatMap((draft) => {
+      setDrafts(drafts.flatMap<CollectionAssetDraft>((draft) => {
         const failure = result.failures.get(draft.key)
 
         if (failure) {
@@ -214,120 +191,6 @@ function CollectionEditor({
       setIsSaving(false)
     }
   }
-
-  let activePosition = 0
-  const rows: DraftRow[] = drafts.map((draft) => ({
-    id: draft.key,
-    draft,
-    position: draft.isRemoved ? null : ++activePosition,
-  }))
-  const firstActiveKey = activeDrafts[0]?.key
-  const lastActiveKey = activeDrafts[activeDrafts.length - 1]?.key
-
-  const columns: DataGridColumn<DraftRow>[] = [
-    {
-      header: 'Preview',
-      className: 'collection-image-column',
-      render: ({ draft }) => (
-        <span className="collection-asset-preview">
-          {draft.asset.type === 'Image' && isPreviewableImage(draft.asset.url)
-            ? <img alt="" loading="lazy" src={getPreviewUrl(draft.asset.url)} />
-            : <InsertDriveFileOutlinedIcon aria-hidden="true" />}
-        </span>
-      ),
-    },
-    {
-      header: 'Main info',
-      className: 'collection-info-column',
-      render: ({ draft, position }) => (
-        <div className={`collection-main-info${draft.isRemoved ? ' collection-row-removed' : ''}`}>
-          <div className="collection-main-line">
-            <span className="collection-position">{position ?? '–'}</span>
-            <span className="collection-asset-type">
-              <ImageOutlinedIcon aria-hidden="true" /> {draft.asset.type}
-            </span>
-            <span className="collection-asset-name">{getAssetName(draft.asset)}</span>
-          </div>
-          <Chip
-            className="collection-slug"
-            icon={<FolderIcon />}
-            label={draft.asset.url}
-            size="small"
-          />
-          {draft.asset.sizeBytes != null && (
-            <div className="collection-client">{formatFileSize(draft.asset.sizeBytes)}</div>
-          )}
-          {draft.asset.dimensions && (
-            <div className="collection-type">
-              {draft.asset.dimensions.width} x {draft.asset.dimensions.height}
-            </div>
-          )}
-          {draft.asset.uploadedAt && (
-            <div className="collection-date">
-              {uploadDateFormatter.format(new Date(draft.asset.uploadedAt))}
-            </div>
-          )}
-          {draft.error && <p className="collection-form-error" role="alert">{draft.error}</p>}
-        </div>
-      ),
-    },
-    {
-      header: 'Asset Role',
-      className: 'collection-role-column',
-      render: ({ draft }) => (
-        <RoleCombobox
-          disabled={draft.isRemoved}
-          id={`collection-asset-role-${draft.key}`}
-          label={`Role of ${getAssetName(draft.asset)}`}
-          onChange={(role) => changeDraft(draft.key, { role })}
-          options={roles}
-          value={draft.role}
-        />
-      ),
-    },
-    {
-      header: 'Actions',
-      className: 'collection-actions-column',
-      render: ({ draft, position }) => (
-        <span className="data-grid-actions collection-actions">
-          <Tooltip key={`up-${draft.key}-${position ?? 'removed'}`} title="Move up">
-            <span>
-              <IconButton
-                aria-label={`Move ${getAssetName(draft.asset)} up`}
-                disabled={draft.isRemoved || draft.key === firstActiveKey}
-                onClick={() => moveDraft(draft.key, -1)}
-              >
-                <ArrowUpwardIcon aria-hidden="true" />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip key={`down-${draft.key}-${position ?? 'removed'}`} title="Move down">
-            <span>
-              <IconButton
-                aria-label={`Move ${getAssetName(draft.asset)} down`}
-                disabled={draft.isRemoved || draft.key === lastActiveKey}
-                onClick={() => moveDraft(draft.key, 1)}
-              >
-                <ArrowDownwardIcon aria-hidden="true" />
-              </IconButton>
-            </span>
-          </Tooltip>
-          <Tooltip title={draft.isRemoved ? 'Keep in the collection' : 'Remove from the collection'}>
-            <IconButton
-              aria-label={`${draft.isRemoved ? 'Keep' : 'Remove'} ${getAssetName(draft.asset)}`}
-              onClick={() => (draft.isRemoved
-                ? changeDraft(draft.key, { isRemoved: false })
-                : removeDraft(draft.key))}
-            >
-              {draft.isRemoved
-                ? <UndoIcon aria-hidden="true" />
-                : <DeleteIcon aria-hidden="true" />}
-            </IconButton>
-          </Tooltip>
-        </span>
-      ),
-    },
-  ]
 
   return (
     <section
@@ -402,13 +265,13 @@ function CollectionEditor({
         />
       )}
 
-      {drafts.length === 0 ? (
-        <p className="collection-editor-empty">This collection has no assets yet.</p>
-      ) : (
-        <div className="collection-list">
-          <DataGrid columns={columns} rows={rows} />
-        </div>
-      )}
+      <CollectionAssetList
+        drafts={drafts}
+        onChangeDraft={changeDraft}
+        onMoveDraft={moveDraft}
+        onRemoveDraft={removeDraft}
+        roles={roles}
+      />
     </section>
   )
 }

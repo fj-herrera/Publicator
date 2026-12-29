@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import usePublicationForm from '../../hooks/usePublicationForm'
-import { createEmptyFormValues } from './publication-form-utils'
+import type { Collection } from '../../../entities/collection'
+import usePublicationForm from '../../../hooks/usePublicationForm'
+import { createEmptyFormValues } from '../form/publication-form-utils'
 import PublicationAssets from './PublicationAssets'
 
 const mocks = vi.hoisted(() => ({
@@ -10,33 +11,52 @@ const mocks = vi.hoisted(() => ({
   getPublicationAssets: vi.fn(),
   updateAssetName: vi.fn(),
   updatePublicationAssetRole: vi.fn(),
+  deleteCollectionRequest: vi.fn(),
+  deletePublicationAssetRequest: vi.fn(),
   invalidate: vi.fn(),
 }))
 
-vi.mock('../../services/assets.service', () => ({
+vi.mock('../../../services/assets.service', () => ({
   uploadAssets: mocks.uploadAssets,
   createPublicationAsset: mocks.createPublicationAsset,
   getPublicationAssets: mocks.getPublicationAssets,
   updateAssetName: mocks.updateAssetName,
   updatePublicationAssetRole: mocks.updatePublicationAssetRole,
 }))
-vi.mock('../../state/resource-invalidation', () => ({ invalidate: mocks.invalidate }))
+vi.mock('../../../state/resource-invalidation', () => ({ invalidate: mocks.invalidate }))
+vi.mock('../../../services/collections.service', () => ({
+  deleteCollectionRequest: mocks.deleteCollectionRequest,
+}))
+vi.mock('../../../services/publication-form.service', () => ({
+  deletePublicationAssetRequest: mocks.deletePublicationAssetRequest,
+}))
 
 const asset = { id: 8, name: 'image.png', type: 'image', url: '/image.png', dimensions: null }
 const relation = { id: 42, role: 'cover', publication: { id: 3 }, asset: { id: 8 } }
 
-function Harness({ existing = false }: { existing?: boolean }) {
+function Harness({
+  existing = false,
+  onOperationChange,
+  onCreateCollection,
+  collection,
+}: {
+  existing?: boolean
+  onOperationChange?: (change: number) => void
+  onCreateCollection?: () => void
+  collection?: Collection
+}) {
   const initial = createEmptyFormValues()
   initial.assets.uploadRole = 'cover'
   if (existing) initial.assets.directAssets = [{ ...relation, asset }]
+  if (collection) initial.assets.collectionIds = [collection.id]
   const form = usePublicationForm(initial, {})
   return (
     <PublicationAssets
       publicationId={3}
       values={form.values.assets}
-      collections={[]}
+      collections={collection ? [collection] : []}
       publicationRoles={[]}
-      onCreateCollection={() => {}}
+      onCreateCollection={onCreateCollection ?? (() => {})}
       onEditCollection={() => {}}
       onContinue={() => {}}
       onValuesChange={form.updateAssets}
@@ -46,7 +66,10 @@ function Harness({ existing = false }: { existing?: boolean }) {
       onDirectAssetAdded={form.addDirectAsset}
       onDirectAssetChange={form.updateDirectAsset}
       onDirectAssetRemove={form.removeDirectAsset}
-      onAssetOperationChange={form.changePendingAssetOperations}
+      onAssetOperationChange={(change) => {
+        form.changePendingAssetOperations(change)
+        onOperationChange?.(change)
+      }}
     />
   )
 }
@@ -146,5 +169,87 @@ describe('PublicationAssets upload', () => {
     expect(mocks.updateAssetName).toHaveBeenCalledOnce()
     expect(mocks.updatePublicationAssetRole).toHaveBeenCalledTimes(2)
     expect(screen.getByRole('button', { name: 'Edit renamed.png' })).toBeDefined()
+  })
+
+  it('coordinates the role cell save with the parent and updates the row', async () => {
+    let resolveSave: () => void = () => {}
+    mocks.updatePublicationAssetRole.mockReturnValue(new Promise<void>((resolve) => { resolveSave = resolve }))
+    const onOperationChange = vi.fn()
+    const onCreateCollection = vi.fn()
+    render(<Harness existing onOperationChange={onOperationChange} onCreateCollection={onCreateCollection} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Asset Role for image.png' }), {
+      target: { value: 'hero' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Asset Role' }))
+    expect(onOperationChange.mock.calls).toEqual([[1]])
+    expect(mocks.updatePublicationAssetRole).toHaveBeenCalledWith(42, 'hero')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Collections' }))
+    expect(screen.getByRole('option', { name: 'Create Collection' }).getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByRole('option', { name: 'Create Collection' }))
+    expect(onCreateCollection).not.toHaveBeenCalled()
+
+    await act(async () => resolveSave())
+    expect(onOperationChange.mock.calls).toEqual([[1], [-1]])
+    expect(screen.queryByRole('button', { name: 'Save Asset Role' })).toBeNull()
+    expect((screen.getByRole('combobox', { name: 'Asset Role for image.png' }) as HTMLInputElement).value).toBe('hero')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Collections' }))
+    expect(screen.getByRole('option', { name: 'Create Collection' }).getAttribute('aria-disabled')).toBe('false')
+    fireEvent.click(screen.getByRole('option', { name: 'Create Collection' }))
+    expect(onCreateCollection).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a failed removal visible and removes the association on retry', async () => {
+    mocks.deletePublicationAssetRequest
+      .mockRejectedValueOnce(new Error('Removal unavailable'))
+      .mockResolvedValueOnce(undefined)
+    const onOperationChange = vi.fn()
+    render(<Harness existing onOperationChange={onOperationChange} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove image.png from publication' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Removal unavailable')
+    expect(screen.getByRole('button', { name: 'Edit image.png' })).toBeDefined()
+    expect(mocks.invalidate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove image.png from publication' }))
+    await screen.findByText('No direct assets.')
+    expect(mocks.deletePublicationAssetRequest).toHaveBeenCalledTimes(2)
+    expect(mocks.deletePublicationAssetRequest).toHaveBeenLastCalledWith(42)
+    expect(mocks.invalidate).toHaveBeenCalledWith('publicationAssets')
+    expect(onOperationChange.mock.calls).toEqual([[1], [-1], [1], [-1]])
+  })
+
+  it('keeps the collection on failure and coordinates a successful retry', async () => {
+    const collection: Collection = {
+      id: 9,
+      name: 'Featured',
+      type: 'Gallery',
+      position: 1,
+      publication: { id: 3, meta: { title: 'Title', slug: 'title', date: '2025-01-01', client: null } },
+    }
+    let resolveDelete: () => void = () => {}
+    mocks.deleteCollectionRequest
+      .mockRejectedValueOnce(new Error('Delete unavailable'))
+      .mockReturnValueOnce(new Promise<void>((resolve) => { resolveDelete = resolve }))
+    render(<Harness collection={collection} />)
+
+    const deleteIcon = screen.getByLabelText('Delete collection Featured').querySelector('[data-testid="DeleteIcon"]')
+    if (!deleteIcon) throw new Error('Collection delete icon not found')
+    fireEvent.click(deleteIcon)
+    expect(screen.getByText('Delete "Featured"? Its assets will stay in the gallery.')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Delete unavailable')
+    expect(mocks.invalidate).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBeDefined()
+    await act(async () => resolveDelete())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(mocks.deleteCollectionRequest).toHaveBeenCalledTimes(2)
+    expect(mocks.deleteCollectionRequest).toHaveBeenLastCalledWith(9)
+    expect(mocks.invalidate).toHaveBeenCalledWith('collections')
+    expect(screen.queryByLabelText('Delete collection Featured')).toBeNull()
+    expect(screen.getByText('Collection "Featured" deleted successfully.')).toBeDefined()
   })
 })

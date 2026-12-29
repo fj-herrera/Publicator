@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Alert, Button, CircularProgress } from '@mui/material'
-import usePublicationFormData from '../../hooks/usePublicationFormData'
+import usePublicationFormData from '../../../hooks/usePublicationFormData'
 import PublicationForm from './PublicationForm'
 import {
   clearPublicationFormSession,
   getPublicationFormSession,
   savePublicationFormSession,
-} from '../../services/publication-form-session'
-import type { PublicationFormSession } from '../../services/publication-form-session'
-import './publication-form.css'
+} from '../../../services/publication-form-session'
+import type { PublicationFormSession } from '../../../services/publication-form-session'
+import '../publication-form.css'
 
 type PublicationFormViewProps = {
   // null opens an empty form for a new publication.

@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from '@mui/material'
-import RoleCombobox from '../assets/RoleCombobox'
-import type { DirectPublicationAssetDraft } from '../../entities/publication-form'
-import { updateAssetName, updatePublicationAssetRole } from '../../services/assets.service'
-import { getErrorMessage } from '../../services/api-error'
-import { invalidate, type ResourceName } from '../../state/resource-invalidation'
+import RoleCombobox from '../../assets/RoleCombobox'
+import type { DirectPublicationAssetDraft } from '../../../entities/publication-form'
+import { updateAssetName, updatePublicationAssetRole } from '../../../services/assets.service'
+import { getErrorMessage } from '../../../services/api-error'
+import { invalidate, type ResourceName } from '../../../state/resource-invalidation'
 
 type PublicationDirectAssetEditDialogProps = {
   relation: DirectPublicationAssetDraft

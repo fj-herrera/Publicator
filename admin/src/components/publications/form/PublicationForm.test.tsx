@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PublicationFormData } from '../../entities/publication-form'
+import type { PublicationFormData } from '../../../entities/publication-form'
 import { createEmptyFormValues } from './publication-form-utils'
 import PublicationForm from './PublicationForm'
 
@@ -16,22 +16,44 @@ const mocks = vi.hoisted(() => ({
   invalidate: vi.fn(),
 }))
 
-vi.mock('../../services/publication-form.service', () => ({
+const validateTo = vi.hoisted(() => vi.fn())
+
+vi.mock('../../../hooks/usePublicationForm', async (importOriginal) => {
+  const { default: usePublicationForm } = await importOriginal<typeof import('../../../hooks/usePublicationForm')>()
+  return {
+    default: function useObservedPublicationForm(...args: Parameters<typeof usePublicationForm>) {
+      const form = usePublicationForm(...args)
+      return {
+        ...form,
+        validateTo: (target: Parameters<typeof form.validateTo>[0]) => {
+          validateTo(target)
+          return form.validateTo(target)
+        },
+      }
+    },
+  }
+})
+vi.mock('../../../services/publication-form.service', () => ({
   ...mocks,
   deletePublicationContextRequest: vi.fn(),
   deletePublicationTagRequest: vi.fn(),
   deletePublicationSkillGroupRequest: vi.fn(),
 }))
-vi.mock('../../state/resource-invalidation', () => ({ invalidate: mocks.invalidate }))
+vi.mock('../../../state/resource-invalidation', () => ({ invalidate: mocks.invalidate }))
 vi.mock('./PublicationMainInfo', () => ({
-  default: ({ saveError, onContinue }: { saveError: string; onContinue: () => void }) => (
+  default: ({ saveError, onContinue, onTitleChange }: {
+    saveError: string
+    onContinue: () => void
+    onTitleChange: (title: string) => void
+  }) => (
     <div>
       {saveError && <p role="alert">{saveError}</p>}
+      <button onClick={() => onTitleChange('New title')} type="button">Edit title</button>
       <button onClick={onContinue} type="button">Continue Main Info</button>
     </div>
   ),
 }))
-vi.mock('./PublicationAssets', () => ({ default: () => <div>Assets editor</div> }))
+vi.mock('../assets/PublicationAssets', () => ({ default: () => <div>Assets editor</div> }))
 vi.mock('./PublicationTexts', () => ({ default: () => <div>Texts editor</div> }))
 
 function makeData(): PublicationFormData {
@@ -75,6 +97,82 @@ describe('PublicationForm main info saving', () => {
     expect(mocks.createPublicationContextRequest).toHaveBeenCalledOnce()
     expect(mocks.createPublicationTagRequest).toHaveBeenCalledOnce()
     expect(mocks.invalidate).toHaveBeenCalledWith('publications', 'publicationContexts', 'publicationTags')
+  })
+
+  it('sends no save requests when an existing publication is unchanged', async () => {
+    const data = { ...makeData(), publicationId: 12, metaId: 11 }
+    render(<PublicationForm data={data} onCancel={vi.fn()} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Main Info' }))
+    await screen.findByText('Assets editor')
+
+    for (const request of Object.values(mocks)) expect(request).not.toHaveBeenCalled()
+  })
+
+  it('updates the records of an existing publication without creating new ones', async () => {
+    mocks.getMainInfoRelations.mockResolvedValue({
+      contexts: [{ id: 9, publication: { id: 12 }, context: { id: 2 }, position: 1 }],
+      tags: [{ id: 8, publication: { id: 12 }, tag: { id: 4 } }],
+      skillGroups: [],
+    })
+    const data = { ...makeData(), publicationId: 12, metaId: 11 }
+    render(<PublicationForm data={data} onCancel={vi.fn()} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit title' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Main Info' }))
+    await screen.findByText('Assets editor')
+
+    expect(mocks.updateMetaRequest).toHaveBeenCalledExactlyOnceWith(11, {
+      title: 'New title', slug: 'new-title', status: 'draft', clientId: null,
+    })
+    expect(mocks.updatePublicationRequest).toHaveBeenCalledExactlyOnceWith(12, 1)
+    expect(mocks.createMetaRequest).not.toHaveBeenCalled()
+    expect(mocks.createPublicationRequest).not.toHaveBeenCalled()
+    expect(mocks.createPublicationContextRequest).not.toHaveBeenCalled()
+    expect(mocks.createPublicationTagRequest).not.toHaveBeenCalled()
+    expect(mocks.createPublicationSkillGroupRequest).not.toHaveBeenCalled()
+    expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith('publications')
+  })
+
+  it('ignores further save actions while a save is pending without validating again', async () => {
+    let resolveMeta: (meta: { id: number }) => void = () => {}
+    mocks.createMetaRequest.mockReturnValueOnce(new Promise((resolve) => { resolveMeta = resolve }))
+    const onCancel = vi.fn()
+    render(<PublicationForm data={makeData()} onCancel={onCancel} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)
+    const save = screen.getByRole('button', { name: 'Save' })
+    const assetsHeader = document.getElementById('publication-section-assets-header')!
+
+    // A single act runs both clicks before React can disable the button.
+    act(() => {
+      save.click()
+      save.click()
+    })
+    fireEvent.click(save)
+    fireEvent.click(assetsHeader)
+
+    expect(validateTo).toHaveBeenCalledOnce()
+    expect(mocks.createMetaRequest).toHaveBeenCalledOnce()
+
+    await act(async () => resolveMeta({ id: 11 }))
+    await waitFor(() => expect(onCancel).toHaveBeenCalledOnce())
+    expect(mocks.createPublicationRequest).toHaveBeenCalledOnce()
+  })
+
+  it('saves through the section headers, ignoring them while saving', async () => {
+    let resolveMeta: (meta: { id: number }) => void = () => {}
+    mocks.createMetaRequest.mockReturnValueOnce(new Promise((resolve) => { resolveMeta = resolve }))
+    render(<PublicationForm data={makeData()} onCancel={vi.fn()} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)
+    const header = (section: string) => document.getElementById(`publication-section-${section}-header`)!
+    fireEvent.click(header('assets'))
+    fireEvent.click(header('texts'))
+    expect(mocks.createMetaRequest).toHaveBeenCalledOnce()
+    expect(header('mainInfo').getAttribute('aria-expanded')).toBe('true')
+
+    resolveMeta({ id: 11 })
+    await waitFor(() => expect(header('assets').getAttribute('aria-expanded')).toBe('true'))
+    expect(header('texts').getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(header('mainInfo'))
+    expect(header('mainInfo').getAttribute('aria-expanded')).toBe('true')
+    expect(header('assets').getAttribute('aria-expanded')).toBe('false')
   })
 
   it('reports completed writes and retries a failed association without duplicating earlier ones', async () => {

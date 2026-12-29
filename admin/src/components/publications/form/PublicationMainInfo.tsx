@@ -4,8 +4,8 @@ import type {
   MainInfoErrors,
   MainInfoValues,
   PublicationFormCatalogs,
-} from '../../entities/publication-form'
-import './publication-form.css'
+} from '../../../entities/publication-form'
+import '../publication-form.css'
 
 type Option = { id: number; name: string; description?: string | null }
 

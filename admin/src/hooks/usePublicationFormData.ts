@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { PublicationFormData } from '../entities/publication-form'
-import { buildPublicationFormData } from '../components/publications/publication-form-utils'
+import { buildPublicationFormData } from '../components/publications/form/publication-form-utils'
 import { getErrorMessage } from '../services/api-error'
 import { getAssets } from '../services/assets.service'
 import { getPublicationListData } from '../services/publications.service'

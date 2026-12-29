@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import type { PublicationTextValues } from '../../entities/publication-text'
+import type { PublicationTextValues } from '../../../entities/publication-text'
 import { createEmptyFormValues } from './publication-form-utils'
 import PublicationTexts from './PublicationTexts'
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn() }))
-vi.mock('../../services/publication-texts.service', () => ({
+vi.mock('../../../services/publication-texts.service', () => ({
   createPublicationText: mocks.create,
   updatePublicationText: mocks.update,
   deletePublicationText: mocks.remove,

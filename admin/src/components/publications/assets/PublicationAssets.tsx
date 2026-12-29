@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Alert, Button } from '@mui/material'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
-import type { Asset } from '../../../entities/asset'
 import type {
   AssetsValues,
   DirectAssetUploadDraft,
@@ -10,13 +9,9 @@ import type {
 import type { Collection } from '../../../entities/collection'
 import { deleteCollectionRequest } from '../../../services/collections.service'
 import { deletePublicationAssetRequest } from '../../../services/publication-form.service'
-import {
-  createPublicationAsset,
-  getPublicationAssets,
-  uploadAssets,
-} from '../../../services/assets.service'
 import { getErrorMessage } from '../../../services/api-error'
-import { invalidate, type ResourceName } from '../../../state/resource-invalidation'
+import { invalidate } from '../../../state/resource-invalidation'
+import usePublicationAssetUploads from '../../../hooks/usePublicationAssetUploads'
 import PublicationAssetUploadQueue from './PublicationAssetUploadQueue'
 import PublicationCollectionDeleteDialog from './PublicationCollectionDeleteDialog'
 import PublicationCollectionsList from './PublicationCollectionsList'
@@ -81,7 +76,15 @@ function PublicationAssets({
   const [collectionDeleteError, setCollectionDeleteError] = useState('')
   const [collectionDeleteSuccess, setCollectionDeleteSuccess] = useState('')
   const [deletedCollectionIds, setDeletedCollectionIds] = useState<Set<number>>(() => new Set())
-  const uploadsInProgress = useRef(new Set<number>())
+  const { addFiles, submitUpload, uploadQueuedFiles } = usePublicationAssetUploads({
+    publicationId,
+    pendingUploads: values.pendingUploads,
+    uploadRole: values.uploadRole,
+    onFilesSelected,
+    onPendingUploadChange,
+    onPendingUploadRemove,
+    onDirectAssetAdded,
+  })
 
   const selectedCollections = values.collectionIds
     .map((id) => collections.find((collection) => collection.id === id))
@@ -97,15 +100,6 @@ function PublicationAssets({
     ...publicationRoles,
     ...values.directAssets.map((relation) => relation.role),
   ])]
-
-  const addFiles = (files: File[]) => {
-    const currentKeys = new Set(values.pendingUploads.map(
-      ({ file }) => `${file.name}:${file.size}:${file.lastModified}`,
-    ))
-    onFilesSelected(files.filter((file) => (
-      !currentKeys.has(`${file.name}:${file.size}:${file.lastModified}`)
-    )))
-  }
 
   const confirmDeleteCollection = async () => {
     if (!collectionPendingDelete) return
@@ -126,76 +120,6 @@ function PublicationAssets({
     } finally {
       setIsDeletingCollection(false)
     }
-  }
-
-  const submitUpload = async (draft: DirectAssetUploadDraft, role: string) => {
-    if (uploadsInProgress.current.has(draft.key)) return
-    // Keep the original role when checking an association whose response may have been lost.
-    if (draft.asset) role = draft.role
-    const trimmedRole = role.trim()
-    if (!trimmedRole || trimmedRole.length > 50) {
-      onPendingUploadChange(draft.key, {
-        role: trimmedRole,
-        error: 'Asset Role is required and must be 50 characters or fewer.',
-      })
-      return
-    }
-
-    uploadsInProgress.current.add(draft.key)
-    onPendingUploadChange(draft.key, { role: trimmedRole, error: '', isUploading: true })
-    let asset: Asset | null = draft.asset
-    const written = new Set<ResourceName>()
-    let stage = asset ? 'Checking the existing association' : 'Uploading the file'
-    try {
-      let existingRelation = null
-      if (asset) {
-        const relations = await getPublicationAssets()
-        existingRelation = relations.find((relation) => (
-          relation.asset.id === asset?.id
-          && relation.publication.id === publicationId
-          && relation.role === trimmedRole
-        )) ?? null
-      }
-      if (!asset) {
-        const uploaded = await uploadAssets([draft.file])
-        if (uploaded.length > 0) written.add('assets')
-        asset = uploaded[0] ?? null
-        if (!asset) throw new Error('The upload returned no asset.')
-        onPendingUploadChange(draft.key, { asset })
-      }
-
-      stage = 'Associating the uploaded file'
-      const created = existingRelation ?? await createPublicationAsset(asset.id, publicationId, trimmedRole) as {
-        id: number
-        role: string
-        publication: { id: number }
-        asset: { id: number }
-      }
-      written.add('publicationAssets')
-      onDirectAssetAdded({ ...created, asset })
-      onPendingUploadRemove(draft.key)
-    } catch (uploadError) {
-      onPendingUploadChange(draft.key, {
-        role: trimmedRole,
-        asset,
-        error: `${stage} failed: ${getErrorMessage(uploadError, 'Could not complete this operation.')}`,
-        isUploading: false,
-      })
-    } finally {
-      uploadsInProgress.current.delete(draft.key)
-      if (written.size > 0) invalidate(...written)
-    }
-  }
-
-  const uploadQueuedFiles = async () => {
-    const queued = values.pendingUploads.filter((draft) => !draft.error && !draft.isUploading)
-    if (!values.uploadRole.trim()) {
-      queued.forEach((draft) => onPendingUploadChange(draft.key, {
-        error: 'Choose an Asset Role before uploading.',
-      }))
-      return
-    }
-    await Promise.all(queued.map((draft) => submitUpload(draft, values.uploadRole)))
   }
 
   const removeDirectAsset = async (relation: DirectPublicationAssetDraft) => {

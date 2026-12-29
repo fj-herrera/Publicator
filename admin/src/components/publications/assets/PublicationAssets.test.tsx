@@ -74,10 +74,14 @@ function Harness({
   )
 }
 
-function queueFile(container: HTMLElement) {
+function queueFiles(container: HTMLElement, files: File[]) {
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')
   if (!input) throw new Error('File input not found')
-  fireEvent.change(input, { target: { files: [new File(['test'], 'image.png', { type: 'image/png' })] } })
+  fireEvent.change(input, { target: { files } })
+}
+
+function queueFile(container: HTMLElement) {
+  queueFiles(container, [new File(['test'], 'image.png', { type: 'image/png' })])
 }
 
 describe('PublicationAssets upload', () => {
@@ -86,6 +90,96 @@ describe('PublicationAssets upload', () => {
     mocks.uploadAssets.mockResolvedValue([asset])
     mocks.createPublicationAsset.mockResolvedValue(relation)
     mocks.getPublicationAssets.mockResolvedValue([])
+  })
+
+  it('requires a role before uploading or retrying', () => {
+    const { container } = render(<Harness />)
+    queueFile(container)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Asset Role' }), { target: { value: '  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Upload selected' }))
+    expect(screen.getByRole('alert').textContent).toBe('Choose an Asset Role before uploading.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByRole('alert').textContent)
+      .toBe('Asset Role is required and must be 50 characters or fewer.')
+    expect(mocks.uploadAssets).not.toHaveBeenCalled()
+    expect(mocks.createPublicationAsset).not.toHaveBeenCalled()
+  })
+
+  it('rejects a role longer than 50 characters without uploading', () => {
+    const { container } = render(<Harness />)
+    queueFile(container)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Asset Role' }), {
+      target: { value: 'x'.repeat(51) },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Upload selected' }))
+    expect(screen.getByRole('alert').textContent)
+      .toBe('Asset Role is required and must be 50 characters or fewer.')
+    expect(mocks.uploadAssets).not.toHaveBeenCalled()
+    expect(mocks.createPublicationAsset).not.toHaveBeenCalled()
+  })
+
+  it('filters files already queued by name, size and last modified, but not duplicates within one selection', () => {
+    const { container } = render(<Harness />)
+    const file = new File(['test'], 'image.png', { lastModified: 1 })
+    const same = new File(['test'], 'image.png', { lastModified: 1 })
+    const different = new File(['test'], 'image.png', { lastModified: 2 })
+    queueFiles(container, [file, same])
+    expect(screen.getAllByRole('button', { name: 'Remove image.png' })).toHaveLength(2)
+    queueFiles(container, [same, different])
+    expect(screen.getAllByRole('button', { name: 'Remove image.png' })).toHaveLength(3)
+  })
+
+  it('does not start two uploads for the same queued file before rendering', async () => {
+    let resolveUpload: (assets: typeof asset[]) => void = () => {}
+    mocks.uploadAssets.mockReturnValueOnce(new Promise((resolve) => { resolveUpload = resolve }))
+    const { container } = render(<Harness />)
+    queueFile(container)
+    const upload = screen.getByRole('button', { name: 'Upload selected' })
+    act(() => {
+      upload.click()
+      upload.click()
+    })
+    expect(mocks.uploadAssets).toHaveBeenCalledOnce()
+    await act(async () => resolveUpload([asset]))
+    await screen.findByRole('button', { name: 'Remove image.png from publication' })
+    expect(mocks.createPublicationAsset).toHaveBeenCalledOnce()
+  })
+
+  it('processes multiple uploads independently and retries only the failed association', async () => {
+    const otherAsset = { ...asset, id: 9, name: 'other.png' }
+    let resolveFirst: (assets: typeof asset[]) => void = () => {}
+    mocks.uploadAssets
+      .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve }))
+      .mockResolvedValueOnce([otherAsset])
+    mocks.createPublicationAsset.mockImplementation((id: number) => (
+      id === 9 ? Promise.reject(new Error('Association unavailable')) : Promise.resolve(relation)
+    ))
+    const { container } = render(<Harness />)
+    queueFiles(container, [
+      new File(['first'], 'image.png'),
+      new File(['second'], 'other.png'),
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Upload selected' }))
+    expect(mocks.uploadAssets).toHaveBeenCalledTimes(2)
+    expect((await screen.findByRole('alert')).textContent)
+      .toContain('Associating the uploaded file failed: Association unavailable')
+    await act(async () => resolveFirst([asset]))
+    await screen.findByRole('button', { name: 'Remove image.png from publication' })
+    expect(screen.getByText(/Uploaded to the gallery \(asset #9\)/)).toBeDefined()
+
+    mocks.createPublicationAsset.mockResolvedValueOnce({
+      ...relation, id: 43, asset: { id: 9 },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByRole('button', { name: 'Remove other.png from publication' })
+    expect(mocks.uploadAssets).toHaveBeenCalledTimes(2)
+    expect(mocks.getPublicationAssets).toHaveBeenCalledOnce()
+    expect(mocks.createPublicationAsset).toHaveBeenCalledTimes(3)
+    expect(mocks.createPublicationAsset).toHaveBeenLastCalledWith(9, 3, 'cover')
+    expect(mocks.invalidate).toHaveBeenCalledWith('assets')
+    expect(mocks.invalidate).toHaveBeenCalledWith('assets', 'publicationAssets')
+    expect(mocks.invalidate).toHaveBeenCalledWith('publicationAssets')
   })
 
   it('uploads and associates a file, displaying the confirmed relation', async () => {

@@ -5,13 +5,13 @@
         "activityBar.inactiveForeground": "#006349",
         "activityBarBadge.foreground": "#000C4D",
         "activityBarBadge.background": "#97A7FF",
-        "statusBar.foreground": "#F5F2FF",
-        "statusBar.background": "#6344B6",
-        "statusBarItem.hoverBackground": "#5B2E76",
-        "statusBarItem.remoteForeground": "#FFE8FF",
-        "statusBarItem.remoteBackground": "#963097",
-        "statusBar.debuggingForeground": "#130046",
-        "statusBar.debuggingBackground": "#9A7BED"
+        "statusBar.foreground": "#FFDB8D",
+        "statusBar.background": "#7D590A",
+        "statusBarItem.hoverBackground": "#474D0B",
+        "statusBarItem.remoteForeground": "#C6FB85",
+        "statusBarItem.remoteBackground": "#437802",
+        "statusBar.debuggingForeground": "#000000",
+        "statusBar.debuggingBackground": "#B38F40"
     },
     "material-icon-theme.folders.customClones": [
         {

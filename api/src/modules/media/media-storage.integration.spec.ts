@@ -1,8 +1,9 @@
 /// <reference types="vite/client" />
 import 'reflect-metadata'
-import { chmod, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { BadRequestException, ConflictException, Logger, NotFoundException } from '@nestjs/common'
 import { DataSource } from 'typeorm'
 import { AssetService } from '../asset/asset.service.js'
@@ -25,6 +26,7 @@ vi.mock('./local-media-storage.js', () => ({
 // Real PostgreSQL (embedded binary, temporary data directory and port, no containers).
 // If the binary is unavailable the suite is skipped rather than failing the whole run.
 const port = 54000 + (process.pid % 900)
+const schemaPath = join(dirname(fileURLToPath(import.meta.url)), '../../../../schema.sql')
 // REQUIRE_PG_TESTS=1 turns "PostgreSQL unavailable" into a failure instead of a skip.
 // PG_TESTS_SIMULATE_UNAVAILABLE=1 forces that situation to verify both behaviours.
 const requirePostgres = process.env.REQUIRE_PG_TESTS === '1'
@@ -85,35 +87,6 @@ describe('media file lifecycle against PostgreSQL', () => {
       await server.start()
       embedded = server
       await server.createDatabase('it')
-      dataSource = new DataSource({
-        type: 'postgres',
-        host: '127.0.0.1',
-        port,
-        username: 'it',
-        password: 'it',
-        database: 'it',
-        entities,
-        synchronize: true,
-      })
-      await dataSource.initialize()
-      await dataSource.query(`
-        CREATE FUNCTION it_fail_commit() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN RAISE EXCEPTION 'simulated commit failure' USING ERRCODE = '40001'; END $$;
-        CREATE CONSTRAINT TRIGGER it_fail_commit AFTER DELETE OR UPDATE ON client
-          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.name LIKE 'commit-fails%')
-          EXECUTE FUNCTION it_fail_commit();
-        CREATE CONSTRAINT TRIGGER it_fail_commit_asset AFTER DELETE OR UPDATE ON asset
-          DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.name LIKE 'commit-fails%')
-          EXECUTE FUNCTION it_fail_commit();
-        CREATE FUNCTION it_fk() RETURNS trigger LANGUAGE plpgsql AS $$
-        BEGIN RAISE EXCEPTION 'simulated fk' USING ERRCODE = '23503'; END $$;
-        CREATE TRIGGER it_fk BEFORE DELETE ON client
-          FOR EACH ROW WHEN (OLD.name LIKE 'fk-blocked%') EXECUTE FUNCTION it_fk();
-        CREATE TRIGGER it_fk_skill BEFORE DELETE ON skill
-          FOR EACH ROW WHEN (OLD.name LIKE 'fk-blocked%') EXECUTE FUNCTION it_fk();
-        CREATE TRIGGER it_fk_asset BEFORE DELETE ON asset
-          FOR EACH ROW WHEN (OLD.name LIKE 'fk-blocked%') EXECUTE FUNCTION it_fk();
-      `)
     } catch (error) {
       unavailableReason = error instanceof Error ? error.message : String(error)
 
@@ -125,7 +98,39 @@ describe('media file lifecycle against PostgreSQL', () => {
       }
 
       console.warn(`PostgreSQL integration tests skipped: ${unavailableReason}`)
+      return
     }
+
+    // Outside the try: a broken schema.sql must fail the suite, not skip it.
+    dataSource = new DataSource({
+      type: 'postgres',
+      host: '127.0.0.1',
+      port,
+      username: 'it',
+      password: 'it',
+      database: 'it',
+      entities,
+    })
+    await dataSource.initialize()
+    await dataSource.query(await readFile(schemaPath, 'utf8'))
+    await dataSource.query(`
+      CREATE FUNCTION it_fail_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'simulated commit failure' USING ERRCODE = '40001'; END $$;
+      CREATE CONSTRAINT TRIGGER it_fail_commit AFTER DELETE OR UPDATE ON client
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.name LIKE 'commit-fails%')
+        EXECUTE FUNCTION it_fail_commit();
+      CREATE CONSTRAINT TRIGGER it_fail_commit_asset AFTER DELETE OR UPDATE ON asset
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.name LIKE 'commit-fails%')
+        EXECUTE FUNCTION it_fail_commit();
+      CREATE FUNCTION it_fk() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'simulated fk' USING ERRCODE = '23503'; END $$;
+      CREATE TRIGGER it_fk BEFORE DELETE ON client
+        FOR EACH ROW WHEN (OLD.name LIKE 'fk-blocked%') EXECUTE FUNCTION it_fk();
+      CREATE TRIGGER it_fk_skill BEFORE DELETE ON skill
+        FOR EACH ROW WHEN (OLD.name LIKE 'fk-blocked%') EXECUTE FUNCTION it_fk();
+      CREATE TRIGGER it_fk_asset BEFORE DELETE ON asset
+        FOR EACH ROW WHEN (OLD.name LIKE 'fk-blocked%') EXECUTE FUNCTION it_fk();
+    `)
   }, 120_000)
 
   afterAll(async () => {
@@ -160,6 +165,14 @@ describe('media file lifecycle against PostgreSQL', () => {
       ds.getRepository(Dimensions),
       storageService,
     )
+  })
+
+  // TypeORM does not compare everything (e.g. CHECK expressions), but it does catch
+  // missing or different tables, columns and foreign keys.
+  it('matches the entities after importing schema.sql', async () => {
+    const { upQueries } = await ds.driver.createSchemaBuilder().log()
+
+    expect(upQueries.map(({ query }) => query)).toEqual([])
   })
 
   afterEach(async () => {

@@ -54,6 +54,8 @@ describe('createPublicationListColumns', () => {
     const columns = createPublicationListColumns({
       navigate: vi.fn(),
       onDelete: vi.fn(),
+      onTogglePublicationStatus: vi.fn(),
+      isStatusUpdateDisabled: () => false,
     })
 
     expect(columns.map(({ id, label, className }) => [id, label, className])).toEqual([
@@ -92,7 +94,9 @@ describe('createPublicationListColumns', () => {
     const row = makeRow()
     const navigate = vi.fn()
     const onDelete = vi.fn()
-    const columns = createPublicationListColumns({ navigate, onDelete })
+    const columns = createPublicationListColumns({
+      navigate, onDelete, onTogglePublicationStatus: vi.fn(), isStatusUpdateDisabled: () => false,
+    })
     const actions = columns.find(({ id }) => id === 'actions')
     if (!actions) throw new Error('Actions column is missing')
 
@@ -102,5 +106,24 @@ describe('createPublicationListColumns', () => {
 
     expect(navigate).toHaveBeenCalledWith('/publications/5/edit')
     expect(onDelete).toHaveBeenCalledWith(row)
+  })
+
+  it.each([
+    { status: 'draft', action: 'Publish', icon: 'PublicOffIcon' },
+    { status: 'published', action: 'Unpublish', icon: 'PublicIcon' },
+  ])('shows the $status globe and invokes $action', ({ status, action, icon }) => {
+    const row = makeRow()
+    row.meta.status = status
+    const onTogglePublicationStatus = vi.fn()
+    const actions = createPublicationListColumns({
+      navigate: vi.fn(), onDelete: vi.fn(), onTogglePublicationStatus, isStatusUpdateDisabled: () => false,
+    }).find(({ id }) => id === 'actions')
+    if (!actions) throw new Error('Actions column is missing')
+
+    render(actions.render(row))
+    const button = screen.getByRole('button', { name: `${action} Publication title` })
+    expect(within(button).getByTestId(icon)).toBeDefined()
+    fireEvent.click(button)
+    expect(onTogglePublicationStatus).toHaveBeenCalledExactlyOnceWith(row)
   })
 })

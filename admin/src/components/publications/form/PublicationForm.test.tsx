@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   updatePublicationRequest: vi.fn(),
   getMainInfoRelations: vi.fn(),
   createPublicationContextRequest: vi.fn(),
+  updatePublicationContextVisibilityRequest: vi.fn(),
   createPublicationTagRequest: vi.fn(),
   createPublicationSkillGroupRequest: vi.fn(),
   invalidate: vi.fn(),
@@ -41,14 +42,19 @@ vi.mock('../../../services/publication-form.service', () => ({
 }))
 vi.mock('../../../state/resource-invalidation', () => ({ invalidate: mocks.invalidate }))
 vi.mock('./PublicationMainInfo', () => ({
-  default: ({ saveError, onContinue, onTitleChange }: {
+  default: ({ saveError, onContinue, onTitleChange, onChange, values }: {
     saveError: string
     onContinue: () => void
     onTitleChange: (title: string) => void
+    onChange: (changes: Partial<PublicationFormData['initialValues']['mainInfo']>) => void
+    values: PublicationFormData['initialValues']['mainInfo']
   }) => (
     <div>
       {saveError && <p role="alert">{saveError}</p>}
       <button onClick={() => onTitleChange('New title')} type="button">Edit title</button>
+      <button onClick={() => onChange({
+        contexts: values.contexts.map((context) => ({ ...context, visible: !context.visible })),
+      })} type="button">Toggle visibility</button>
       <button onClick={onContinue} type="button">Continue Main Info</button>
     </div>
   ),
@@ -87,6 +93,7 @@ describe('PublicationForm main info saving', () => {
     mocks.updatePublicationRequest.mockResolvedValue({ id: 12 })
     mocks.getMainInfoRelations.mockResolvedValue({ contexts: [], tags: [], skillGroups: [] })
     mocks.createPublicationContextRequest.mockResolvedValue({ position: 1 })
+    mocks.updatePublicationContextVisibilityRequest.mockResolvedValue({})
     mocks.createPublicationTagRequest.mockResolvedValue({})
   })
 
@@ -110,7 +117,7 @@ describe('PublicationForm main info saving', () => {
 
   it('updates the records of an existing publication without creating new ones', async () => {
     mocks.getMainInfoRelations.mockResolvedValue({
-      contexts: [{ id: 9, publication: { id: 12 }, context: { id: 2 }, position: 1 }],
+      contexts: [{ id: 9, publication: { id: 12 }, context: { id: 2 }, position: 1, visible: false }],
       tags: [{ id: 8, publication: { id: 12 }, tag: { id: 4 } }],
       skillGroups: [],
     })
@@ -121,12 +128,13 @@ describe('PublicationForm main info saving', () => {
     await screen.findByText('Assets editor')
 
     expect(mocks.updateMetaRequest).toHaveBeenCalledExactlyOnceWith(11, {
-      title: 'New title', slug: 'new-title', status: 'draft', clientId: null,
+      title: 'New title', slug: 'new-title', clientId: null,
     })
     expect(mocks.updatePublicationRequest).toHaveBeenCalledExactlyOnceWith(12, 1)
     expect(mocks.createMetaRequest).not.toHaveBeenCalled()
     expect(mocks.createPublicationRequest).not.toHaveBeenCalled()
     expect(mocks.createPublicationContextRequest).not.toHaveBeenCalled()
+    expect(mocks.updatePublicationContextVisibilityRequest).not.toHaveBeenCalled()
     expect(mocks.createPublicationTagRequest).not.toHaveBeenCalled()
     expect(mocks.createPublicationSkillGroupRequest).not.toHaveBeenCalled()
     expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith('publications')
@@ -175,11 +183,59 @@ describe('PublicationForm main info saving', () => {
     expect(header('assets').getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('creates a context with its selected visibility', async () => {
+    render(<PublicationForm data={makeData()} onCancel={vi.fn()} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle visibility' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Main Info' }))
+    await screen.findByText('Assets editor')
+    expect(mocks.createPublicationContextRequest).toHaveBeenCalledWith({
+      publicationId: 12, contextId: 2, position: 1, visible: true, featured: false,
+    })
+  })
+
+  it.each([false, true])('updates existing visibility from %s without changing status', async (visible) => {
+    const data = { ...makeData(), publicationId: 12, metaId: 11 }
+    data.initialValues.mainInfo.status = 'another-state'
+    data.initialValues.mainInfo.contexts[0].visible = visible
+    mocks.getMainInfoRelations.mockResolvedValue({
+      contexts: [{ id: 9, publication: { id: 12 }, context: { id: 2 }, position: 1, visible, featured: true }],
+      tags: [{ id: 8, publication: { id: 12 }, tag: { id: 4 } }],
+      skillGroups: [],
+    })
+    render(<PublicationForm data={data} onCancel={vi.fn()} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle visibility' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Main Info' }))
+    await screen.findByText('Assets editor')
+    expect(mocks.updatePublicationContextVisibilityRequest).toHaveBeenCalledExactlyOnceWith(9, !visible)
+    expect(mocks.updateMetaRequest).toHaveBeenCalledWith(11, {
+      title: 'Title', slug: 'title', clientId: null,
+    })
+    expect(mocks.invalidate).toHaveBeenCalledWith('publications', 'publicationContexts')
+  })
+
+  it('reports a visibility update failure and retries it', async () => {
+    const data = { ...makeData(), publicationId: 12, metaId: 11 }
+    mocks.getMainInfoRelations.mockResolvedValue({
+      contexts: [{ id: 9, publication: { id: 12 }, context: { id: 2 }, position: 1, visible: false }],
+      tags: [{ id: 8, publication: { id: 12 }, tag: { id: 4 } }],
+      skillGroups: [],
+    })
+    mocks.updatePublicationContextVisibilityRequest.mockRejectedValueOnce(new Error('Unavailable'))
+    render(<PublicationForm data={data} onCancel={vi.fn()} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle visibility' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Main Info' }))
+    expect((await screen.findByRole('alert')).textContent)
+      .toContain('Updating visibility for context #2 failed: Unavailable')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Main Info' }))
+    await screen.findByText('Assets editor')
+    expect(mocks.updatePublicationContextVisibilityRequest).toHaveBeenCalledTimes(2)
+  })
+
   it('reports completed writes and retries a failed association without duplicating earlier ones', async () => {
     mocks.createPublicationTagRequest.mockRejectedValueOnce(new Error('Tag failed'))
     mocks.getMainInfoRelations.mockResolvedValueOnce({ contexts: [], tags: [], skillGroups: [] })
       .mockResolvedValueOnce({
-        contexts: [{ id: 9, publication: { id: 12 }, context: { id: 2 }, position: 1 }],
+        contexts: [{ id: 9, publication: { id: 12 }, context: { id: 2 }, position: 1, visible: false }],
         tags: [], skillGroups: [],
       })
     render(<PublicationForm data={makeData()} onCancel={vi.fn()} onCreateCollection={vi.fn()} onEditCollection={vi.fn()} />)

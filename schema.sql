@@ -1,11 +1,10 @@
 --
--- PostgreSQL database dump
+-- Publicator: PostgreSQL 18 schema.
+-- This file is the only source of truth for the database structure: apply every
+-- structural change here (and in the TypeORM entities). Import it into an empty
+-- database. There are no incremental migrations.
+-- Plain SQL only (no psql meta-commands): the integration tests run it through `pg`.
 --
-
-\restrict wdcXcgAaKRNPbs0BBvdI6ZvAQov3yOIrQ9BsxN3vBQFuy44A7CaLOkOp3oyVrUU
-
--- Dumped from database version 18.6 (Debian 18.6-1.pgdg13+2)
--- Dumped by pg_dump version 18.6 (Debian 18.6-1.pgdg13+2)
 
 SET statement_timeout = 0;
 SET lock_timeout = 0;
@@ -13,7 +12,6 @@ SET idle_in_transaction_session_timeout = 0;
 SET transaction_timeout = 0;
 SET client_encoding = 'UTF8';
 SET standard_conforming_strings = on;
-SELECT pg_catalog.set_config('search_path', '', false);
 SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
@@ -257,37 +255,6 @@ ALTER TABLE public.meta ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
     NO MAXVALUE
     CACHE 1
 );
-
-
---
--- Name: migrations; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.migrations (
-    id integer NOT NULL,
-    "timestamp" bigint NOT NULL,
-    name character varying NOT NULL
-);
-
-
---
--- Name: migrations_id_seq; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.migrations_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: migrations_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
---
-
-ALTER SEQUENCE public.migrations_id_seq OWNED BY public.migrations.id;
 
 
 --
@@ -595,13 +562,6 @@ ALTER TABLE public.type ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
 
 
 --
--- Name: migrations id; Type: DEFAULT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.migrations ALTER COLUMN id SET DEFAULT nextval('public.migrations_id_seq'::regclass);
-
-
---
 -- Name: asset PK_1209d107fe21482beaea51b745e; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -663,14 +623,6 @@ ALTER TABLE ONLY public.dimensions
 
 ALTER TABLE ONLY public.publication
     ADD CONSTRAINT "PK_8aea8363d5213896a78d8365fab" PRIMARY KEY (id);
-
-
---
--- Name: migrations PK_8c82d7f526340ab734260ea46be; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.migrations
-    ADD CONSTRAINT "PK_8c82d7f526340ab734260ea46be" PRIMARY KEY (id);
 
 
 --
@@ -1103,11 +1055,4 @@ ALTER TABLE ONLY public.skill_group_skill
 
 ALTER TABLE ONLY public.skill_group_skill
     ADD CONSTRAINT "FK_skill_group_skill_skill" FOREIGN KEY (skill_id) REFERENCES public.skill(id);
-
-
---
--- PostgreSQL database dump complete
---
-
-\unrestrict wdcXcgAaKRNPbs0BBvdI6ZvAQov3yOIrQ9BsxN3vBQFuy44A7CaLOkOp3oyVrUU
 

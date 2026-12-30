@@ -1,5 +1,10 @@
 # Cambios
 
+## Esquema de base de datos sin migraciones
+
+- Se eliminaron las migraciones de TypeORM y la tabla `migrations`. `schema.sql` es la única fuente de verdad; las bases nuevas se inicializan importándolo (ver `api/README.md`).
+- Las referencias a migraciones en las entradas siguientes son históricas.
+
 ## Skill Groups reutilizables
 
 - `SkillGroup` es el catálogo global con nombre y descripción.

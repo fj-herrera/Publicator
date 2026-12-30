@@ -31,6 +31,27 @@
 $ npm install
 ```
 
+## Database schema
+
+[`schema.sql`](../schema.sql) is the **only source of truth** for the PostgreSQL structure. There are
+no incremental migrations, no `migrations` table and `synchronize` stays disabled.
+
+- **Changing the structure:** edit `schema.sql` and the matching entity in the same change, including
+  constraint names. Keep the file plain SQL (no `psql` meta-commands such as `\restrict`) and do not
+  change `search_path`. The integration test imports it and fails if TypeORM proposes changes
+  (run it with `REQUIRE_PG_TESTS=1`); it does not compare everything, e.g. `CHECK` expressions.
+- **New database:** both Compose files mount `schema.sql` in `/docker-entrypoint-initdb.d/`, which
+  imports it into `POSTGRES_DB` **only when the data volume is empty**. `DB_NAME` must point to that
+  database (or create the one it names as shown below).
+- **Existing database:** changing `schema.sql` does not update it. Recreate it and import the file.
+  This **deletes all its data**; stop the API and any other client first. From the repository root:
+
+```bash
+$ docker compose exec postgres dropdb -U admin <database>
+$ docker compose exec postgres createdb -U admin <database>
+$ docker compose exec -T postgres psql -U admin -d <database> -v ON_ERROR_STOP=1 --single-transaction < schema.sql
+```
+
 ## Compile and run the project
 
 ```bash

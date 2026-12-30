@@ -27,6 +27,7 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import { getErrorMessage } from '../../../services/api-error'
 import { deletePublicationRequest } from '../../../services/publications.service'
 import usePublicationsData from '../../../hooks/usePublicationsData'
+import usePublicationStatus from '../../../hooks/usePublicationStatus'
 import { invalidateDeleted } from '../../../state/resource-invalidation'
 import EmptyState from '../../data-display/EmptyState'
 import {
@@ -59,7 +60,7 @@ const rowsPerPageOptions = [12, 24, 48]
 
 function PublicationList() {
   const navigate = useNavigate()
-  const { data, isLoading, error, retry } = usePublicationsData()
+  const { data, isLoading, isRefreshingPublications, error, retry } = usePublicationsData()
   const [filters, setFilters] = useState(initialFilters)
   const [showFilters, setShowFilters] = useState(false)
   const [search, setSearch] = useState('')
@@ -70,6 +71,7 @@ function PublicationList() {
   const [deleteError, setDeleteError] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
   const [successMessage, setSuccessMessage] = useState('')
+  const publicationStatus = usePublicationStatus(isRefreshingPublications, setSuccessMessage)
 
   const rows = data ? buildPublicationRows(data) : []
   const filterOptions = data ? {
@@ -106,6 +108,8 @@ function PublicationList() {
 
   const columns = createPublicationListColumns({
     navigate,
+    isStatusUpdateDisabled: (row) => publicationStatus.updating.has(row.id) || isRefreshingPublications,
+    onTogglePublicationStatus: publicationStatus.toggle,
     onDelete: (row) => {
       setDeleteError('')
       setPendingDelete(row)
@@ -136,6 +140,11 @@ function PublicationList() {
 
   return (
     <section className="publication-list-view" aria-label="Publications list">
+      {publicationStatus.error && (
+        <Alert className="publication-list-message" onClose={publicationStatus.clearError} severity="error">
+          {publicationStatus.error}
+        </Alert>
+      )}
       {successMessage && (
         <Alert className="publication-list-message" onClose={() => setSuccessMessage('')} severity="success">
           {successMessage}
@@ -211,11 +220,18 @@ function PublicationList() {
           </div>
           {showFilters && (
             <div className="publication-list-filters">
-              <PublicationMultiFilter
-                label="Visibility"
-                onChange={(value) => updateFilter('visibility', value)}
+              <Autocomplete
+                className="publication-filter"
+                getOptionLabel={(option) => option.label}
+                isOptionEqualToValue={(option, selected) => option.id === selected.id}
+                onChange={(_event, selected) => updateFilter('visibility', selected ? [selected.id] : [])}
                 options={visibilityOptions}
-                value={filters.visibility}
+                renderInput={(params) => (
+                  <TextField {...params} label="Visibility" placeholder={filters.visibility.length === 0 ? 'Select' : ''} />
+                )}
+                renderOption={(props, option) => <li {...props} key={option.id}>{option.label}</li>}
+                size="small"
+                value={visibilityOptions.find((option) => filters.visibility.includes(option.id)) ?? null}
               />
               <PublicationMultiFilter
                 label="Context"

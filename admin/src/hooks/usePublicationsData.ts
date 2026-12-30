@@ -71,6 +71,7 @@ function usePublicationsData() {
   return {
     data,
     isLoading: parts.some((part) => part.isLoading),
+    isRefreshingPublications: records.isRefreshing,
     error: parts.find((part) => part.error)?.error ?? '',
     retry: () => parts.forEach((part) => {
       if (part.error) part.retry()

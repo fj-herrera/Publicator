@@ -1,5 +1,6 @@
 import {
   IsDateString,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -21,9 +22,7 @@ export class CreateMetaDto {
   @IsDateString()
   date: string;
 
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(50)
+  @IsIn(['draft', 'published'])
   status: string;
 
   @IsOptional()

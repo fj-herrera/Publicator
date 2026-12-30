@@ -1,8 +1,11 @@
-import { Alert, Autocomplete, Button, MenuItem, TextField } from '@mui/material'
+import { Alert, Autocomplete, Button, Chip, IconButton, MenuItem, TextField, Tooltip } from '@mui/material'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
+import VisibilityIcon from '@mui/icons-material/Visibility'
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import type {
   MainInfoErrors,
   MainInfoValues,
+  PublicationContextDraft,
   PublicationFormCatalogs,
 } from '../../../entities/publication-form'
 import '../publication-form.css'
@@ -17,6 +20,11 @@ type MultiSelectProps = {
   required?: boolean
   error?: string
   onChange: (ids: number[]) => void
+  visibility?: {
+    contexts: PublicationContextDraft[]
+    onToggle: (contextId: number) => void
+    disabled: boolean
+  }
 }
 
 type PublicationMainInfoProps = {
@@ -40,6 +48,7 @@ function MultiSelect({
   required,
   error,
   onChange,
+  visibility,
 }: MultiSelectProps) {
   const selected = selectedIds
     .map((id) => options.find((option) => option.id === id))
@@ -65,6 +74,35 @@ function MultiSelect({
           </span>
         </li>
       )}
+      renderValue={visibility ? (items, getItemProps) => items.map((option, index) => {
+        const { key, ...itemProps } = getItemProps({ index })
+        const visible = visibility.contexts.find((context) => context.contextId === option.id)?.visible ?? false
+        const action = visible ? 'Hide' : 'Show'
+        return (
+          <span className="publication-context-chip" key={key}>
+            <Chip {...itemProps} label={option.name} />
+            <Tooltip title={`${action} in ${option.name}`}>
+              <IconButton
+                aria-label={`Visibility in ${option.name}`}
+                aria-pressed={visible}
+                className="publication-context-visibility"
+                disabled={visibility.disabled}
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  visibility.onToggle(option.id)
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+                onMouseDown={(event) => event.stopPropagation()}
+                size="small"
+                type="button"
+              >
+                {visible ? <VisibilityIcon aria-hidden="true" /> : <VisibilityOffIcon aria-hidden="true" />}
+              </IconButton>
+            </Tooltip>
+          </span>
+        )
+      }) : undefined}
       renderInput={(params) => (
         <TextField
           {...params}
@@ -123,6 +161,15 @@ function PublicationMainInfo({
           required
           selectedIds={values.contexts.map((draft) => draft.contextId)}
           variant="standard"
+          visibility={{
+            contexts: values.contexts,
+            disabled: isSaving,
+            onToggle: (contextId) => onChange({
+              contexts: values.contexts.map((context) => (
+                context.contextId === contextId ? { ...context, visible: !context.visible } : context
+              )),
+            }),
+          }}
         />
       </div>
       <TextField

@@ -161,6 +161,27 @@
     white-space: nowrap;
 }
 
+.publication-context-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.publication-context-chip .MuiChip-label {
+    padding-right: 34px;
+}
+
+.publication-context-visibility.MuiIconButton-root {
+    position: absolute;
+    right: 30px;
+    width: 24px;
+    height: 24px;
+}
+
+.publication-context-visibility svg {
+    font-size: 18px;
+}
+
 .publication-form-section-actions {
     display: flex;
     grid-column: 1 / -1;

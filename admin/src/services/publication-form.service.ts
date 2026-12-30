@@ -18,7 +18,7 @@ export async function createMetaRequest(meta: MetaInput) {
   )
 }
 
-export async function updateMetaRequest(id: number, meta: Omit<MetaInput, 'date'>) {
+export async function updateMetaRequest(id: number, meta: Omit<MetaInput, 'date' | 'status'>) {
   return requestJson<PublicationRecord['meta']>(
     `/api/metadata/${id}`,
     'Could not update publication metadata.',
@@ -55,13 +55,21 @@ export async function createPublicationContextRequest(input: {
   publicationId: number
   contextId: number
   position: number
-  visible: false
+  visible: boolean
   featured: false
 }) {
   return requestJson<PublicationContextRecord>(
     '/api/publication-contexts',
     'Could not associate context with publication.',
     jsonRequest('POST', input),
+  )
+}
+
+export function updatePublicationContextVisibilityRequest(id: number, visible: boolean) {
+  return requestJson<PublicationContextRecord>(
+    `/api/publication-contexts/${id}`,
+    'Could not update context visibility.',
+    jsonRequest('PATCH', { visible }),
   )
 }
 

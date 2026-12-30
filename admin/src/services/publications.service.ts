@@ -92,6 +92,14 @@ export function deletePublicationRequest(id: number): Promise<void> {
   )
 }
 
+export function updatePublicationStatusRequest(metaId: number, status: 'draft' | 'published') {
+  return requestJson(
+    `/api/metadata/${metaId}`,
+    'Could not update publication status.',
+    jsonRequest('PATCH', { status }),
+  )
+}
+
 export function reorderPublicationContextsRequest(contextId: number, ids: number[]) {
   return requestJson<PublicationContextRecord[]>(
     '/api/publication-contexts/order',

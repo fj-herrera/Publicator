@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, type QueryDeepPartialEntity } from 'typeorm';
 import { Meta } from './entities/meta.entity.js';
 import { Client } from '../client/entities/client.entity.js';
 import { CreateMetaDto } from './dto/create-meta.dto.js';
@@ -88,30 +88,34 @@ export class MetaService {
       throw new BadRequestException('No fields to update');
     }
 
-    const meta = await this.metaRepository.findOneBy({ id });
+    const { clientId, ...fields } = updateMetaDto;
 
-    if (!meta) {
-      throw new NotFoundException(`Meta with id ${id} not found`);
-    }
-
-    const { clientId, ...metaChanges } = updateMetaDto;
-
-    Object.assign(meta, metaChanges);
+    // Only the received columns are written, so concurrent updates of other
+    // fields are not overwritten with values read earlier.
+    const changes: QueryDeepPartialEntity<Meta> = Object.fromEntries(
+      Object.entries(fields).filter(([, value]) => value !== undefined),
+    );
 
     if (clientId !== undefined) {
-      if (clientId === null) {
-        Object.assign(meta, { client: null });
-      } else {
+      if (clientId !== null) {
         const client = await this.clientRepository.findOneBy({ id: clientId });
         if (!client) {
-          throw new NotFoundException(`Client with id ${clientId} not found`);
+          // A missing metadata record takes precedence over a missing client.
+          throw new NotFoundException(
+            (await this.metaRepository.existsBy({ id }))
+              ? `Client with id ${clientId} not found`
+              : `Meta with id ${id} not found`,
+          );
         }
-        meta.client = client;
       }
+      Object.assign(changes, {
+        client: clientId === null ? null : { id: clientId },
+      });
     }
 
+    let affected: number | undefined;
     try {
-      return await this.metaRepository.save(meta);
+      ({ affected } = await this.metaRepository.update(id, changes));
     } catch (error) {
       if (
         error instanceof Error &&
@@ -125,6 +129,12 @@ export class MetaService {
 
       throw error;
     }
+
+    if (!affected) {
+      throw new NotFoundException(`Meta with id ${id} not found`);
+    }
+
+    return this.findOne(id);
   }
 
   async remove(id: number): Promise<void> {

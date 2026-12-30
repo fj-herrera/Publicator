@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import type { PublicationListData } from '../../../entities/publication'
@@ -7,12 +7,19 @@ import PublicationList from './PublicationList'
 const mocks = vi.hoisted(() => ({
   usePublicationsData: vi.fn(),
   deletePublicationRequest: vi.fn(),
+  updatePublicationStatusRequest: vi.fn(),
+  invalidate: vi.fn(),
   invalidateDeleted: vi.fn(),
 }))
 
 vi.mock('../../../hooks/usePublicationsData', () => ({ default: mocks.usePublicationsData }))
-vi.mock('../../../services/publications.service', () => ({ deletePublicationRequest: mocks.deletePublicationRequest }))
-vi.mock('../../../state/resource-invalidation', () => ({ invalidateDeleted: mocks.invalidateDeleted }))
+vi.mock('../../../services/publications.service', () => ({
+  deletePublicationRequest: mocks.deletePublicationRequest,
+  updatePublicationStatusRequest: mocks.updatePublicationStatusRequest,
+}))
+vi.mock('../../../state/resource-invalidation', () => ({
+  invalidate: mocks.invalidate, invalidateDeleted: mocks.invalidateDeleted,
+}))
 
 function makeData(count: number): PublicationListData {
   const publications = Array.from({ length: count }, (_, index) => {
@@ -94,6 +101,123 @@ describe('PublicationList columns', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Edit Publication 1' }))
     expect(screen.getByText('Edit page')).toBeDefined()
+  })
+})
+
+describe('PublicationList visibility filter', () => {
+  it('switches between visible and hidden and restores all publications when cleared', () => {
+    const data = makeData(3)
+    const context = { id: 1, name: 'Web' }
+    data.contexts = [context]
+    data.publicationContexts = [true, false].map((visible, index) => ({
+      id: index + 1,
+      publication: { id: index + 1 },
+      context,
+      visible,
+      featured: false,
+      position: index + 1,
+    }))
+    mocks.usePublicationsData.mockReturnValue({ data, isLoading: false, error: '', retry: vi.fn() })
+    renderList()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }))
+    const visibility = screen.getByRole<HTMLInputElement>('combobox', { name: 'Visibility' })
+    fireEvent.mouseDown(visibility)
+    fireEvent.click(screen.getByRole('option', { name: 'Visible' }))
+    expect(visibility.value).toBe('Visible')
+    expect(screen.getByText('Publication 1')).toBeDefined()
+    expect(screen.queryByText('Publication 2')).toBeNull()
+    expect(screen.queryByText('Publication 3')).toBeNull()
+
+    fireEvent.mouseDown(visibility)
+    fireEvent.click(screen.getByRole('option', { name: 'Hidden' }))
+    expect(visibility.value).toBe('Hidden')
+    expect(screen.queryByText('Publication 1')).toBeNull()
+    expect(screen.getByText('Publication 2')).toBeDefined()
+    expect(screen.getByText('Publication 3')).toBeDefined()
+
+    fireEvent.focus(visibility)
+    const filter = visibility.closest<HTMLElement>('.publication-filter')!
+    fireEvent.click(within(filter).getByRole('button', { name: 'Clear' }))
+    expect(visibility.value).toBe('')
+    expect(screen.getByText('Publication 1')).toBeDefined()
+    expect(screen.getByText('Publication 2')).toBeDefined()
+    expect(screen.getByText('Publication 3')).toBeDefined()
+  })
+})
+
+describe('PublicationList publication status', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    setData(1)
+  })
+
+  it.each([
+    { current: 'draft', action: 'Publish', next: 'published', message: 'published' },
+    { current: 'published', action: 'Unpublish', next: 'draft', message: 'unpublished' },
+  ])('$action updates only the publication metadata status', async ({ current, action, next, message }) => {
+    const data = makeData(1)
+    data.publications[0].meta.id = 42
+    data.publications[0].meta.status = current
+    mocks.usePublicationsData.mockReturnValue({ data, isLoading: false, error: '', retry: vi.fn() })
+    mocks.updatePublicationStatusRequest.mockResolvedValue({})
+
+    const { rerender } = renderList()
+    fireEvent.click(screen.getByRole('button', { name: `${action} Publication 1` }))
+    await screen.findByText(`Publication "Publication 1" ${message}.`)
+    expect(mocks.updatePublicationStatusRequest).toHaveBeenCalledExactlyOnceWith(42, next)
+    expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith('publications')
+
+    const refreshed = makeData(1)
+    refreshed.publications[0].meta.id = 42
+    refreshed.publications[0].meta.status = next
+    mocks.usePublicationsData.mockReturnValue({ data: refreshed, isLoading: false, error: '', retry: vi.fn() })
+    rerender(<MemoryRouter><PublicationList /></MemoryRouter>)
+    expect(screen.getByRole('button', {
+      name: `${next === 'draft' ? 'Publish' : 'Unpublish'} Publication 1`,
+    })).toBeDefined()
+  })
+
+  it('prevents duplicate updates while saving and while the list refreshes', async () => {
+    let resolveUpdate: () => void = () => {}
+    mocks.updatePublicationStatusRequest.mockReturnValue(new Promise<void>((resolve) => { resolveUpdate = resolve }))
+    const { rerender } = renderList()
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Publish Publication 1' })
+    act(() => {
+      button.click()
+      button.click()
+    })
+    expect(button.disabled).toBe(true)
+    expect(mocks.updatePublicationStatusRequest).toHaveBeenCalledOnce()
+
+    mocks.usePublicationsData.mockReturnValue({
+      data: makeData(1), isLoading: false, isRefreshingPublications: true, error: '', retry: vi.fn(),
+    })
+    await act(async () => resolveUpdate())
+    rerender(<MemoryRouter><PublicationList /></MemoryRouter>)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Publish Publication 1' }).disabled).toBe(true)
+  })
+
+  it('reports an error and allows retry without changing the displayed status', async () => {
+    mocks.updatePublicationStatusRequest.mockRejectedValueOnce(new Error('Update failed')).mockResolvedValueOnce({})
+    renderList()
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Publication 1' }))
+    expect(await screen.findByText('Update failed')).toBeDefined()
+    expect(mocks.invalidate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Publication 1' }))
+    await screen.findByText('Publication "Publication 1" published.')
+    expect(mocks.updatePublicationStatusRequest).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Update failed')).toBeNull()
+  })
+
+  it('does not silently treat an unknown status as a draft', () => {
+    const data = makeData(1)
+    data.publications[0].meta.status = 'archived'
+    mocks.usePublicationsData.mockReturnValue({ data, isLoading: false, error: '', retry: vi.fn() })
+    renderList()
+    expect(screen.getByText('Unknown status: archived')).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Publish Publication 1' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Unpublish Publication 1' })).toBeNull()
   })
 })
 

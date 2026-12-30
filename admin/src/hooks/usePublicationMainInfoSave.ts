@@ -12,6 +12,7 @@ import {
   deletePublicationTagRequest,
   getMainInfoRelations,
   updateMetaRequest,
+  updatePublicationContextVisibilityRequest,
   updatePublicationRequest,
 } from '../services/publication-form.service'
 import { invalidate, type ResourceName } from '../state/resource-invalidation'
@@ -61,7 +62,6 @@ function usePublicationMainInfoSave({
       const metaInput = {
         title: mainInfo.title.trim(),
         slug: mainInfo.slug.trim(),
-        status: 'draft' as const,
         clientId: mainInfo.clientId,
       }
 
@@ -69,6 +69,7 @@ function usePublicationMainInfoSave({
         const createdMeta = await createMetaRequest({
           ...metaInput,
           date: new Date().toISOString().slice(0, 10),
+          status: 'draft',
         })
         nextMetaId = createdMeta.id
         written.add('publications')
@@ -116,15 +117,25 @@ function usePublicationMainInfoSave({
           item.position,
         ))
       })
-      for (const contextId of selectedContextIds) {
-        if (currentContexts.some((item) => item.context.id === contextId)) continue
+      for (const draft of mainInfo.contexts) {
+        const { contextId, visible } = draft
+        const existing = currentContexts.find((item) => item.context.id === contextId)
+        if (existing) {
+          if (existing.visible !== visible) {
+            step = `Updating visibility for context #${contextId}`
+            await updatePublicationContextVisibilityRequest(existing.id, visible)
+            written.add('publicationContexts')
+            completed.push(`Visibility for context #${contextId} updated`)
+          }
+          continue
+        }
         const position = (lastPositions.get(contextId) ?? 0) + 1
         step = `Adding context #${contextId}`
         const created = await createPublicationContextRequest({
           publicationId: nextPublicationId,
           contextId,
           position,
-          visible: false,
+          visible,
           featured: false,
         })
         written.add('publicationContexts')

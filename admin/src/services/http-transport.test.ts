@@ -7,6 +7,8 @@ import * as groupSkills from './skill-group-skills.service'
 import * as tags from './publication-tags.service'
 import * as skills from './skills.service'
 import * as types from './types.service'
+import * as publicationForm from './publication-form.service'
+import * as publications from './publications.service'
 
 const skill = { name: 'Skill', icon: null }
 const client = { name: 'Client', logo: null }
@@ -56,6 +58,9 @@ const requests = [
   { run: () => types.createTypeRequest('name'), path: '/api/types', init: json('POST', { name: 'name' }), fallback: 'Unable to create type.' },
   { run: () => types.updateTypeRequest(7, 'name'), path: '/api/types/7', init: json('PATCH', { name: 'name' }), fallback: 'Unable to update type.' },
   { run: () => types.deleteTypeRequest(7), path: '/api/types/7', init: del, fallback: 'Unable to delete type.', isVoid: true },
+  { run: () => publicationForm.updatePublicationContextVisibilityRequest(7, true), path: '/api/publication-contexts/7', init: json('PATCH', { visible: true }), fallback: 'Could not update context visibility.' },
+  { run: () => publications.updatePublicationStatusRequest(7, 'published'), path: '/api/metadata/7', init: json('PATCH', { status: 'published' }), fallback: 'Could not update publication status.' },
+  { run: () => publications.updatePublicationStatusRequest(7, 'draft'), path: '/api/metadata/7', init: json('PATCH', { status: 'draft' }), fallback: 'Could not update publication status.' },
 ]
 
 describe('service HTTP contracts', () => {

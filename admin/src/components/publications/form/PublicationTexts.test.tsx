@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import type { PublicationTextValues } from '../../../entities/publication-text'
+import type { PublicationTextRecord, PublicationTextValues } from '../../../entities/publication-text'
 import { createEmptyFormValues } from './publication-form-utils'
 import PublicationTexts from './PublicationTexts'
 
@@ -12,9 +12,17 @@ vi.mock('../../../services/publication-texts.service', () => ({
   deletePublicationText: mocks.remove,
 }))
 
-function Harness() {
+const existingText: PublicationTextRecord = {
+  id: 8,
+  type: 'caption',
+  content: { id: 10, publication: { id: 3 } },
+  text: { id: 9, text: 'Original text', format: 'PLAIN' },
+}
+
+function Harness({ associations = [] }: { associations?: PublicationTextRecord[] }) {
   const [values, setValues] = useState<PublicationTextValues>(() => ({
     ...createEmptyFormValues().texts,
+    associations,
     textType: 'caption',
     plainContent: 'Text to save',
   }))
@@ -52,5 +60,32 @@ describe('PublicationTexts save', () => {
     expect(mocks.create).toHaveBeenCalledWith({
       publicationId: 3, type: 'caption', text: 'Text to save', format: 'PLAIN',
     })
+  })
+
+  it('loads a table row into the editor and saves changes to that association', async () => {
+    mocks.update.mockResolvedValue({
+      ...existingText,
+      text: { id: 9, text: 'Updated text', format: 'PLAIN' },
+    })
+    render(<Harness associations={[existingText]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit caption text' }))
+    const input = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text' })
+    expect(input.value).toBe('Original text')
+    fireEvent.change(input, { target: { value: 'Updated text' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Updated text')
+    expect(mocks.update).toHaveBeenCalledWith(8, {
+      type: 'caption', text: 'Updated text', format: 'PLAIN',
+    })
+  })
+
+  it('removes a table row only after confirmation', async () => {
+    mocks.remove.mockResolvedValue(undefined)
+    render(<Harness associations={[existingText]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove caption text' }))
+    expect(mocks.remove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await screen.findByText('No texts associated.')
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith(8)
   })
 })

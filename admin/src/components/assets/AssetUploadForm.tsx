@@ -4,20 +4,14 @@ import CloseIcon from '@mui/icons-material/Close'
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined'
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
 import {
-  createAssetCollection,
-  createPublicationAsset,
   getCollections,
   getPublications,
-  uploadAssets,
 } from '../../services/assets.service'
-import { getErrorMessage } from '../../services/api-error'
-import { invalidate, type ResourceName } from '../../state/resource-invalidation'
 import useResource from '../../hooks/useResource'
+import useAssetUploadSubmit, { type AssociationKind } from './useAssetUploadSubmit'
 import './asset-upload-form.css'
 
 const targetsLoadFailed = 'Could not load association options.'
-
-type AssociationKind = 'none' | 'publication' | 'collection'
 
 const associationKindOptions: { value: AssociationKind; label: string }[] = [
   { value: 'none', label: 'No association' },
@@ -69,8 +63,16 @@ function AssetUploadForm({
   const [associationId, setAssociationId] = useState('')
   const [role, setRole] = useState('')
   const [isDragging, setIsDragging] = useState(false)
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const { isSubmitting, submit } = useAssetUploadSubmit({
+    files,
+    associationKind,
+    associationId,
+    role,
+    onFilesClear: () => setFiles([]),
+    onError: setError,
+    onCancel,
+  })
 
   const publicationTargets = useResource('publications', getPublications, targetsLoadFailed)
   const collectionTargets = useResource('collections', getCollections, targetsLoadFailed)
@@ -112,59 +114,12 @@ function AssetUploadForm({
       : '')
   }
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setError('')
-
-    if (files.length === 0) {
-      setError('Select at least one file to upload.')
-      return
-    }
-
-    if (associationKind !== 'none' && (!associationId || !role.trim())) {
-      setError('Choose an association and a role, or select no association.')
-      return
-    }
-
-    setIsSubmitting(true)
-
-    try {
-      const uploadedAssets = await uploadAssets(files)
-      const written = new Set<ResourceName>(['assets'])
-
-      if (associationKind !== 'none' && associationId) {
-        const associationResults = await Promise.allSettled(uploadedAssets.map((asset) => (
-          associationKind === 'publication'
-            ? createPublicationAsset(asset.id, Number(associationId), role.trim())
-            : createAssetCollection(asset.id, Number(associationId), role.trim())
-        )))
-        const hasAssociationErrors = associationResults.some((result) => result.status === 'rejected')
-        if (associationResults.some((result) => result.status === 'fulfilled')) {
-          written.add(associationKind === 'publication' ? 'publicationAssets' : 'collectionAssets')
-        }
-
-        invalidate(...written)
-        setFiles([])
-
-        if (hasAssociationErrors) {
-          setError('Assets were uploaded, but one or more associations failed. The assets remain in the global gallery.')
-          return
-        }
-      } else {
-        invalidate(...written)
-      }
-
-      onCancel()
-    } catch (submitError) {
-      setError(getErrorMessage(submitError, 'Could not upload assets.'))
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
   return (
     <section className="asset-upload-panel">
-      <form className="asset-upload-form" onSubmit={handleSubmit}>
+      <form className="asset-upload-form" onSubmit={(event) => {
+        event.preventDefault()
+        void submit()
+      }}>
         <label
           className={`asset-upload-dropzone${isDragging ? ' asset-upload-dropzone-active' : ''}`}
           onDragEnter={(event) => {

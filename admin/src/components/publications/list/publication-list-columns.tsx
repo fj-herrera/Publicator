@@ -3,6 +3,8 @@ import { IconButton, Tooltip } from '@mui/material'
 import DeleteIcon from '@mui/icons-material/Delete'
 import EditIcon from '@mui/icons-material/Edit'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import PublicIcon from '@mui/icons-material/Public'
+import PublicOffIcon from '@mui/icons-material/PublicOff'
 import StarIcon from '@mui/icons-material/Star'
 import StarBorderIcon from '@mui/icons-material/StarBorder'
 import VisibilityIcon from '@mui/icons-material/Visibility'
@@ -20,6 +22,8 @@ export type PublicationColumn = {
 type PublicationListColumnCallbacks = {
   navigate: (path: string) => void
   onDelete: (row: PublicationListRow) => void
+  onTogglePublicationStatus: (row: PublicationListRow) => void
+  isStatusUpdateDisabled: (row: PublicationListRow) => boolean
 }
 
 function getThumbnail(row: PublicationListRow) {
@@ -42,6 +46,8 @@ function formatDate(value: string) {
 export function createPublicationListColumns({
   navigate,
   onDelete,
+  onTogglePublicationStatus,
+  isStatusUpdateDisabled,
 }: PublicationListColumnCallbacks): PublicationColumn[] {
   return [
     {
@@ -146,6 +152,23 @@ export function createPublicationListColumns({
       className: 'publication-actions-column',
       render: (row) => (
         <span className="data-grid-actions">
+          {row.meta.status === 'draft' || row.meta.status === 'published' ? (
+            <Tooltip title={`${row.meta.status === 'draft' ? 'Publish' : 'Unpublish'} ${row.meta.title}`}>
+              <span>
+                <IconButton
+                  aria-label={`${row.meta.status === 'draft' ? 'Publish' : 'Unpublish'} ${row.meta.title}`}
+                  disabled={isStatusUpdateDisabled(row)}
+                  onClick={() => onTogglePublicationStatus(row)}
+                >
+                  {row.meta.status === 'draft'
+                    ? <PublicOffIcon aria-hidden="true" />
+                    : <PublicIcon aria-hidden="true" />}
+                </IconButton>
+              </span>
+            </Tooltip>
+          ) : (
+            <span>Unknown status: {row.meta.status}</span>
+          )}
           <Tooltip title={`Edit ${row.meta.title}`}>
             <IconButton
               aria-label={`Edit ${row.meta.title}`}

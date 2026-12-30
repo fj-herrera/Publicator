@@ -2,13 +2,14 @@
 !/media/.gitkeep
 /media-pre/*
 !/media-pre/.gitkeep
-.env.pre
 
 # Dependencias
 node_modules/
 
-# Builds
+# Builds y artefactos generados
 dist/
+coverage/
+*.tsbuildinfo
 
 # Variables de entorno
 .env
@@ -16,12 +17,22 @@ dist/
 
 # Excepción para plantillas
 !.env.example
+!.env.pre.example
 
 # Configuración local
 .vscode/
+.idea/
+reactION-config.json
+*.local
 
-# Archivos del sistema
+# Temporales de editores y del sistema
+*.swp
+*.swo
+*~
 .DS_Store
+Thumbs.db
 
 # Logs
+logs/
 *.log
+npm-debug.log*

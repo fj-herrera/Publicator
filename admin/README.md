@@ -1,5 +1,14 @@
 # React + TypeScript + Vite
 
+## Publication status
+
+Use **Publish** or **Unpublish** in the publication list to change its editorial
+status. Context visibility is configured separately in Main Info. These controls
+do not filter API responses or restrict public access.
+
+The publication list's Visibility filter selects either Visible or Hidden; clear
+it to show both. When contexts are selected, visibility is evaluated within them.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

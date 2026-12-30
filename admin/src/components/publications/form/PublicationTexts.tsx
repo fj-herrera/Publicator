@@ -9,20 +9,10 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
-  IconButton,
   Radio,
   RadioGroup,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TablePagination,
-  TableRow,
   TextField,
-  Tooltip,
 } from '@mui/material'
-import DeleteIcon from '@mui/icons-material/Delete'
-import EditIcon from '@mui/icons-material/Edit'
 import type { PublicationTextFormat, PublicationTextRecord, PublicationTextValues } from '../../../entities/publication-text'
 import { getErrorMessage } from '../../../services/api-error'
 import {
@@ -31,6 +21,7 @@ import {
   updatePublicationText,
 } from '../../../services/publication-texts.service'
 import RoleCombobox from '../../assets/RoleCombobox'
+import PublicationTextsTable from './PublicationTextsTable'
 import '../publication-form.css'
 import '@uiw/react-md-editor/markdown-editor.css'
 
@@ -161,10 +152,6 @@ function PublicationTexts({
     }
   }
 
-  const formatLabel = (format: PublicationTextFormat) => (
-    format === 'PLAIN' ? 'Plain Text' : 'MD'
-  )
-
   return (
     <div className="publication-texts">
       <div className="publication-texts-editor">
@@ -238,69 +225,19 @@ function PublicationTexts({
         )}
       </div>
 
-      <div className="publication-texts-table-wrap">
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell className="publication-text-type-column">Text type</TableCell>
-              <TableCell className="publication-text-format-column">Format</TableCell>
-              <TableCell>Content</TableCell>
-              <TableCell className="publication-text-actions-column">Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {visibleTexts.map((association) => (
-              <TableRow key={association.id}>
-                <TableCell>{association.type}</TableCell>
-                <TableCell>{association.text ? formatLabel(association.text.format) : 'Unavailable'}</TableCell>
-                <TableCell>
-                  <span className="publication-text-content" title={association.text?.text ?? ''}>
-                    {association.text?.text ?? ''}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <span className="data-grid-actions">
-                    <Tooltip title="Edit text">
-                      <IconButton
-                        aria-label={`Edit ${association.type} text`}
-                        disabled={!association.text}
-                        onClick={() => startEditing(association)}
-                      >
-                        <EditIcon aria-hidden="true" />
-                      </IconButton>
-                    </Tooltip>
-                    <Tooltip title="Remove this text from the publication">
-                      <IconButton
-                        aria-label={`Remove ${association.type} text`}
-                        onClick={() => setDeletingText(association)}
-                      >
-                        <DeleteIcon aria-hidden="true" />
-                      </IconButton>
-                    </Tooltip>
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
-            {values.associations.length === 0 && (
-              <TableRow>
-                <TableCell className="publication-texts-empty" colSpan={4}>No texts associated.</TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-        <TablePagination
-          component="div"
-          count={values.associations.length}
-          onPageChange={(_event, nextPage) => setPage(nextPage)}
-          onRowsPerPageChange={(event) => {
-            setRowsPerPage(Number(event.target.value))
-            setPage(0)
-          }}
-          page={page}
-          rowsPerPage={rowsPerPage}
-          rowsPerPageOptions={[10, 20, 50]}
-        />
-      </div>
+      <PublicationTextsTable
+        visibleTexts={visibleTexts}
+        count={values.associations.length}
+        page={page}
+        rowsPerPage={rowsPerPage}
+        onPageChange={setPage}
+        onRowsPerPageChange={(nextRowsPerPage) => {
+          setRowsPerPage(nextRowsPerPage)
+          setPage(0)
+        }}
+        onEdit={startEditing}
+        onRemove={setDeletingText}
+      />
 
       <Dialog
         aria-labelledby="delete-publication-text-title"

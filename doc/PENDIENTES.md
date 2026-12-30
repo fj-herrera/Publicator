@@ -1,5 +1,7 @@
 # Pendientes 1
 
+> Documento histórico respecto al esquema: las migraciones de TypeORM se eliminaron. Cualquier cambio estructural se hace ahora en `schema.sql`.
+
 ## Estado: PENDIENTE
 
 ### Rechazar actualizaciones PATCH con el body vacío

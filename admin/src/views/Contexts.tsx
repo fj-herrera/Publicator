@@ -47,7 +47,7 @@ function Contexts({ isCreateFormOpen, onCreateFormClose }: ContextsProps) {
       {isFormOpen ? (
         <>
           <ContextForm
-            key={editingContext?.id ?? 'create'}
+            key={`context-form-${editingContext?.id ?? 'create'}`}
             initialName={editingContext?.name ?? 'New Context'}
             submitLabel={editingContext ? 'Update' : 'Save'}
             onSubmit={handleSaveContext}

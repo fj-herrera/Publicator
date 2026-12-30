@@ -19,16 +19,16 @@ La implementación del checkout usa:
 
 - **NestJS 12**, **TypeORM 1.1.1** y **PostgreSQL**, con el driver `pg`.
 - **ESM** (`"type": "module"`); los imports TypeScript usan extensiones `.js`.
-- Migraciones TypeORM configuradas en `src/database/data-source.ts`. El `DataSource` carga entidades desde `src/**/*.entity.ts` y migraciones desde `src/database/migrations/*.ts`.
-- En runtime, `TypeOrmModule` toma la conexión de `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME`, y usa `autoLoadEntities: true`. No se configura `synchronize` ni ejecución automática de migraciones.
+- El esquema se define exclusivamente en `schema.sql` (raíz del repositorio). No hay migraciones de TypeORM.
+- En runtime, `TypeOrmModule` toma la conexión de `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME`, y usa `autoLoadEntities: true`. No se configura `synchronize`.
 - `main.ts` instala un `ValidationPipe` global con `whitelist: true`, `forbidNonWhitelisted: true` y `transform: true`. No se configura un prefijo global de rutas.
-- El `package.json` ofrece scripts para `build`, `start`, `start:dev`, `start:prod`, `lint`, `test`, `test:e2e` y `test:cov`. Solo define el comando base `typeorm`; no hay scripts npm dedicados a `migration:generate`, `migration:run` o `migration:show`.
+- El `package.json` ofrece scripts para `build`, `start`, `start:dev`, `start:prod`, `lint`, `test`, `test:e2e` y `test:cov`.
 
 ### Ejecución local
 
 `docker-compose.yml` levanta PostgreSQL en el puerto `5432`, con base `publicator` y credenciales locales `admin` / `root`. `publicator/.env.example` apunta al mismo host, puerto y base, pero configura el usuario `postgres` y una contraseña vacía. Al usar Compose, hay que ajustar `DB_USER` y `DB_PASSWORD` para que coincidan, o modificar la configuración de Compose. Estas credenciales son de desarrollo y no deben reutilizarse en producción.
 
-La API escucha en `PORT` o, si no está definido, en el puerto `3000`. El flujo básico es levantar PostgreSQL, instalar dependencias en `publicator/` con `npm install` y ejecutar `npm run start:dev`. Las migraciones deben gestionarse por separado con el `DataSource` configurado; iniciar la API no acredita que el esquema esté actualizado.
+La API escucha en `PORT` o, si no está definido, en el puerto `3000`. El flujo básico es levantar PostgreSQL, instalar dependencias en `publicator/` con `npm install` y ejecutar `npm run start:dev`. Una base nueva se inicializa importando `schema.sql` (ver `api/README.md`); iniciar la API no crea ni actualiza el esquema.
 
 ## 3. Organización de módulos
 
@@ -111,7 +111,7 @@ Las entidades TypeORM no mantienen relaciones inversas por defecto. Se añadiero
 
 ## 6. Constraints e integridad
 
-Las constraints declaradas en las entidades y migraciones del checkout incluyen:
+Las constraints declaradas en las entidades y en `schema.sql` incluyen:
 
 - Las relaciones entre recursos se materializan como **FK** y las relaciones obligatorias se declaran no nullable; la opcionalidad depende de cada campo.
 - Valores únicos simples: `Asset.url`, `Client.name`, `Context.name`, `Meta.slug`, `Skill.name`, `Tag.name` y `Type.name`.
@@ -148,6 +148,8 @@ Ejemplo de ruta: `PATCH /asset/2`. La actualización usa `PATCH`, no `PUT`. No h
 - No se documenta una política general de borrado en cascada. En el caso comentado de `AssetText`, borrar la asociación solo elimina esa fila y no elimina el `Text` asociado.
 
 ## 9. Migraciones y base de datos
+
+> **Histórico.** Las migraciones de TypeORM se eliminaron. Hoy `schema.sql` es la única fuente de verdad: los cambios estructurales se hacen en ese archivo y las bases nuevas se inicializan importándolo. No sigas las instrucciones de migraciones de esta sección.
 
 El esquema se gestiona con migraciones de TypeORM, no solo con sincronización automática. Durante el desarrollo se generaron y ejecutaron migraciones a medida que se incorporaban entidades. Se detectó, por ejemplo, que `asset_text` todavía no existía en PostgreSQL aunque su entidad estuviera en el código; se generó y ejecutó su migración antes de continuar.
 
@@ -188,7 +190,7 @@ La Fase 1 queda cerrada. Para iniciar la siguiente fase, el trabajo pendiente de
 - acordar las estructuras de respuesta, incluyendo qué relaciones se incluyen y cómo se presenta el contenido;
 - revisar autenticación/autorización y otros requisitos transversales solo si forman parte de los casos de uso acordados.
 
-Este documento es una memoria del estado reportado y un mapa para retomar el proyecto. Para cambios técnicos posteriores, el repositorio y las migraciones aplicadas son la fuente definitiva de verdad.
+Este documento es una memoria del estado reportado y un mapa para retomar el proyecto. Para cambios técnicos posteriores, el repositorio es la referencia y, para la estructura de la base de datos, `schema.sql`.
 
 
 Sí. Hay que modificar el modelo actual de Publicator para permitir que una `Publication` tenga assets directamente, colecciones o ambas cosas.
@@ -255,7 +257,7 @@ PUBLICATION: Campaña X
 
 **Una cuestión importante:** el modelo permitirá asociar assets directamente y mediante colecciones, pero no obligará a que cada publicación tenga una miniatura o un contenido principal. Esa obligatoriedad, si la necesitas, habrá que resolverla mediante las reglas de validación de la aplicación.
 
-Este cambio afecta al **modelo relacional**, al esquema de PostgreSQL y, posteriormente, a las entidades y migraciones de TypeORM. No es necesario implementarlo todavía: primero conviene incorporar `PUBLICATION_ASSET` al modelo y continuar con el diseño del Admin.
+Este cambio afecta al **modelo relacional**, al esquema de PostgreSQL y, posteriormente, a las entidades de TypeORM y a `schema.sql`. No es necesario implementarlo todavía: primero conviene incorporar `PUBLICATION_ASSET` al modelo y continuar con el diseño del Admin.
 
 Cambio en el modelo TEXT:
 - Añadir la propiedad format (VARCHAR NOT NULL), con los valores permitidos PLAIN y MD.

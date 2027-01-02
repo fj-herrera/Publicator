@@ -26,10 +26,13 @@ import { PublicationContextModule } from './modules/publication-context/publicat
 import { TextContentModule } from './modules/text-content/text-content.module.js';
 import { PublicationAssetModule } from './modules/publication-asset/publication-asset.module.js';
 import { MediaModule } from './modules/media/media.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { validateEnvironment } from './modules/auth/auth.configuration.js';
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnvironment,
     }),
 
     TypeOrmModule.forRootAsync({
@@ -68,6 +71,7 @@ import { MediaModule } from './modules/media/media.module.js';
     TextContentModule,
     PublicationAssetModule,
     MediaModule,
+    AuthModule,
   ],
 
   controllers: [AppController],

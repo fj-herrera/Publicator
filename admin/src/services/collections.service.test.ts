@@ -17,6 +17,7 @@ describe('updateCollectionRequest', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/collections/7', {
       method: 'PATCH',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ publicationId: 12 }),
     })

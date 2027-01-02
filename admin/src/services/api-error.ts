@@ -1,3 +1,16 @@
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(
+    message: string,
+    status: number,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 export async function getApiError(
   response: Response,
   fallback: string,
@@ -17,7 +30,7 @@ export async function getApiError(
     apiMessage = errorBody.message.join(', ')
   }
 
-  return new Error(apiMessage || fallback)
+  return new ApiError(apiMessage || fallback, response.status)
 }
 
 export function getErrorMessage(error: unknown, fallback: string): string {

@@ -75,7 +75,10 @@ describe('service HTTP contracts', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(run()).resolves.toEqual(isVoid ? undefined : body)
-    expect(fetchMock).toHaveBeenCalledWith(path, init)
+    expect(fetchMock).toHaveBeenCalledWith(path, {
+      credentials: 'include',
+      ...init,
+    })
     expect(readJson).toHaveBeenCalledTimes(isVoid ? 0 : 1)
     await expect(run()).rejects.toThrow(fallback)
   })
@@ -108,6 +111,7 @@ describe('service HTTP contracts', () => {
     const [calledPath, init] = fetchMock.mock.calls[0]
     expect(calledPath).toBe(path)
     expect(init.method).toBe('POST')
+    expect(init.credentials).toBe('include')
     expect(init.headers).toBeUndefined()
     expect(init.body).toBeInstanceOf(FormData)
     expect(init.body.getAll(field)).toEqual(field === 'files' ? files : [files[0]])

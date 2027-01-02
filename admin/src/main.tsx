@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import './index.css'
 import App from './App.tsx'
+import { AuthProvider } from './state/auth'
 
 const theme = createTheme({
   components: {
@@ -36,7 +37,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider theme={theme}>
       <BrowserRouter>
-        <App />
+        <AuthProvider>
+          <App />
+        </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>
   </StrictMode>,

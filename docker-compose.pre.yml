@@ -39,12 +39,18 @@ services:
       DB_USER: admin
       DB_PASSWORD: "${PRE_DB_PASSWORD:?PRE_DB_PASSWORD must be set}"
       DB_NAME: publicator_pre
+      AUTH_ENABLED: "${AUTH_ENABLED:?AUTH_ENABLED must be set}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      GOOGLE_ALLOWED_EMAIL: "${GOOGLE_ALLOWED_EMAIL:-}"
+      GOOGLE_CALLBACK_URL: "${GOOGLE_CALLBACK_URL:-}"
+      AUTH_JWT_SECRET: "${AUTH_JWT_SECRET:-}"
     expose:
       - "3000"
     volumes:
       - ./media-pre:/app/media
     healthcheck:
-      test: [ "CMD", "node", "-e", "fetch('http://localhost:3000/assets').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" ]
+      test: [ "CMD", "node", "-e", "fetch('http://localhost:3000/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" ]
       interval: 10s
       timeout: 5s
       retries: 10
